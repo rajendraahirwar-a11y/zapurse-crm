@@ -50,9 +50,16 @@ const Dashboard = {
       const lowestClients = (data.lowestPerforming || []).filter(item => !Config.isPaymentGatewayUser(item.clientName, item.mobile));
       this.renderLowestPerforming(lowestClients);
 
-      // 4. Render Master Sales Table (Skip Payment Gateway User)
+      // 4. Render Master Sales Table (Skip Payment Gateway User & non-Success for Emitra Mobile App)
       const rawSales = data.recentSales || [];
-      this.allSalesData = rawSales.filter(item => !Config.isPaymentGatewayUser(item.clientName, item.mobile));
+      this.allSalesData = rawSales.filter(item => {
+        if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
+        const svc = String(item.serviceName || '').toUpperCase();
+        if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
+          if (item.status && String(item.status).trim().toLowerCase() !== 'success') return false;
+        }
+        return true;
+      });
 
       // Auto-fallback: If yesterday date has no rows in allSalesData, use latest recorded date
       if (this.allSalesData.length > 0) {

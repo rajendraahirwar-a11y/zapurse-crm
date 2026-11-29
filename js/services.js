@@ -61,6 +61,10 @@ const Services = {
     if (window.Dashboard && Array.isArray(Dashboard.allSalesData) && Dashboard.allSalesData.length > 0) {
       const immediateSales = Dashboard.allSalesData.filter(s => {
         if (Config.isPaymentGatewayUser(s.clientName, s.mobile)) return false;
+        const svc = String(s.serviceName || serviceName || '').toUpperCase();
+        if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
+          if (s.status && String(s.status).trim().toLowerCase() !== 'success') return false;
+        }
         return (s.serviceName || '').toUpperCase() === (serviceName || '').toUpperCase();
       });
       if (immediateSales.length > 0) {
@@ -92,6 +96,10 @@ const Services = {
         const initData = await Api.get('getInitialData');
         const filtered = (initData.recentSales || []).filter(s => {
           if (Config.isPaymentGatewayUser(s.clientName, s.mobile)) return false;
+          const svc = String(s.serviceName || serviceName || '').toUpperCase();
+          if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
+            if (s.status && String(s.status).trim().toLowerCase() !== 'success') return false;
+          }
           return (s.serviceName || '').toUpperCase() === (serviceName || '').toUpperCase();
         });
         let fVol = 0, fTxns = 0;
@@ -104,8 +112,15 @@ const Services = {
         };
       }
 
-      // Filter out internal Payment Gateway User
-      const sales = (data.transactions || []).filter(item => !Config.isPaymentGatewayUser(item.clientName, item.mobile));
+      // Filter out internal Payment Gateway User and non-Success for Emitra Mobile App
+      const sales = (data.transactions || []).filter(item => {
+        if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
+        const svc = String(item.serviceName || serviceName || '').toUpperCase();
+        if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
+          if (item.status && String(item.status).trim().toLowerCase() !== 'success') return false;
+        }
+        return true;
+      });
       this.allServiceSales = sales;
 
       // Auto-adjust yesterday if recent sales exist but calendar yesterday doesn't match

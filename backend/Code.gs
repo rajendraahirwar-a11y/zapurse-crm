@@ -192,6 +192,45 @@ function normalizeB2CRows(rows) {
 }
 
 /**
+ * EMITRA MOBILE APP (RISLMOBILEAPP) HANDLER:
+ * Filters strictly only 'Success' transaction records
+ */
+function filterEmitraMobileAppSuccessRows(rows) {
+  if (!rows || rows.length <= 1) return rows;
+  const h = rows[0].map((x) =>
+    String(x).trim().toLowerCase().replace(/[^a-z0-9]/g, "")
+  );
+
+  const stIdx = h.findIndex((col) =>
+    /^(rechargestatus|paymentstatus|transactionstatus|status|recordstatus|responsestatus|txnstatus|statuscode)$/.test(col) ||
+    col.includes("status")
+  );
+
+  if (stIdx === -1) {
+    Logger.log("[RISLMOBILEAPP] No status column found in headers.");
+    return rows;
+  }
+
+  const result = [rows[0]]; // Retain headers
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const statusVal = r[stIdx] ? String(r[stIdx]).trim().toLowerCase() : "";
+    if (
+      statusVal === "success" ||
+      statusVal === "successful" ||
+      statusVal === "txn_success" ||
+      statusVal === "completed" ||
+      statusVal === "done"
+    ) {
+      result.push(r);
+    }
+  }
+
+  Logger.log(`[RISLMOBILEAPP] Filtered Success records: ${result.length - 1} of ${rows.length - 1}`);
+  return result;
+}
+
+/**
  * ============================================================================
  * 2. CORE PURE API CALL FUNCTION
  * ============================================================================
@@ -263,6 +302,12 @@ function fetchPayGatewayReport(filters) {
 
     if (filters.ServiceType.toUpperCase() === "B2C") {
       rows = normalizeB2CRows(rows);
+    } else if (
+      filters.ServiceType.toUpperCase().includes("MOBILEAPP") ||
+      filters.ServiceType.toUpperCase().includes("EMITRA")
+    ) {
+      rows = filterEmitraMobileAppSuccessRows(rows);
+      rows = applyRislStateRule(rows, filters.ServiceType);
     } else {
       rows = applyRislStateRule(rows, filters.ServiceType);
     }
@@ -343,12 +388,35 @@ function updateAllServicesInMasterSheet(customFromDate, customToDate) {
       const mobileIdx = headers.findIndex((h) =>
         /^(clientmobileno|mobile)/i.test(h.replace(/[^a-z0-9]/gi, "")),
       );
+      const statusIdx = headers.findIndex((h) =>
+        /^(rechargestatus|paymentstatus|transactionstatus|status|recordstatus|responsestatus|txnstatus)/i.test(
+          h.replace(/[^a-z0-9]/gi, "")
+        ),
+      );
 
-      // Filter out internal Payment Gateway User
+      // Filter out internal Payment Gateway User & non-Success records for Emitra Mobile App
+      const isMobileApp =
+        String(service).toUpperCase().includes("MOBILEAPP") ||
+        String(service).toUpperCase().includes("EMITRA");
+
       const filteredDataRows = dataRows.filter((row) => {
         const rowName = clientNameIdx !== -1 ? row[clientNameIdx] : "";
         const rowMobile = mobileIdx !== -1 ? row[mobileIdx] : "";
-        return !isPaymentGatewayUser(rowName, rowMobile);
+        if (isPaymentGatewayUser(rowName, rowMobile)) return false;
+
+        if (isMobileApp && statusIdx !== -1) {
+          const rowStatus = String(row[statusIdx] || "").trim().toLowerCase();
+          if (
+            rowStatus !== "success" &&
+            rowStatus !== "successful" &&
+            rowStatus !== "txn_success" &&
+            rowStatus !== "completed" &&
+            rowStatus !== "done"
+          ) {
+            return false;
+          }
+        }
+        return true;
       });
 
       headers.forEach((h) => {
@@ -485,6 +553,9 @@ function parseSheetRows(sheet, defaultServiceName) {
     /^(parentmobileno|parentmobile)/.test(h),
   );
   const stateIdx = rawHeaders.findIndex((h) => /^(state|statename)/.test(h));
+  const statusIdx = rawHeaders.findIndex((h) =>
+    /^(rechargestatus|paymentstatus|transactionstatus|recordstatus|status|responsestatus|txnstatus|statuscode)/.test(h)
+  );
 
   const rows = [];
   for (let i = 1; i < values.length; i++) {
@@ -522,10 +593,26 @@ function parseSheetRows(sheet, defaultServiceName) {
       stateIdx !== -1 && r[stateIdx]
         ? String(r[stateIdx]).trim()
         : "Rajasthan, India";
+    const statusVal =
+      statusIdx !== -1 && r[statusIdx] ? String(r[statusIdx]).trim() : "Success";
 
     // Strictly skip internal Payment Gateway user
     if (isPaymentGatewayUser(clientName, mobile)) {
       continue;
+    }
+
+    // Strictly skip non-success records for Emitra Mobile App (RISLMOBILEAPP)
+    if (sName.toUpperCase().includes("MOBILEAPP") || sName.toUpperCase().includes("EMITRA")) {
+      const sLower = statusVal.toLowerCase();
+      if (
+        sLower !== "success" &&
+        sLower !== "successful" &&
+        sLower !== "txn_success" &&
+        sLower !== "completed" &&
+        sLower !== "done"
+      ) {
+        continue;
+      }
     }
 
     // If service name is empty or missing, detect from KIOSKCODE or index
@@ -547,6 +634,7 @@ function parseSheetRows(sheet, defaultServiceName) {
       volume: volume,
       commission: commission,
       state: state,
+      status: statusVal,
     });
   }
   return rows;
@@ -1269,6 +1357,27 @@ function getServiceDataHandler(serviceName, fromDate, toDate) {
     const rowSvc = s.serviceName.toUpperCase();
     if (rowSvc !== targetService && targetService !== "ALL") {
       continue;
+    }
+
+    // Strictly filter Success records for Emitra Mobile App
+    if (
+      targetService.includes("MOBILEAPP") ||
+      targetService.includes("EMITRA") ||
+      rowSvc.includes("MOBILEAPP") ||
+      rowSvc.includes("EMITRA")
+    ) {
+      if (s.status) {
+        const sLower = String(s.status).trim().toLowerCase();
+        if (
+          sLower !== "success" &&
+          sLower !== "successful" &&
+          sLower !== "txn_success" &&
+          sLower !== "completed" &&
+          sLower !== "done"
+        ) {
+          continue;
+        }
+      }
     }
 
     if (fromNorm && s.date < fromNorm) continue;
