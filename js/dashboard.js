@@ -514,13 +514,36 @@ const Dashboard = {
       this.donutChartInstance = null;
     }
 
-    // ALWAYS display ALL 8 canonical services, sorted by volume descending (top services first)
-    const sortedList = [...serviceList].sort((a, b) => b.volume - a.volume);
-    const displayList = sortedList;
+    // Sort active services by volume descending
+    const activeList = [...serviceList].filter(s => s.volume > 0).sort((a, b) => b.volume - a.volume);
+    const sortedList = activeList.length > 0 ? activeList : [...serviceList].sort((a, b) => b.volume - a.volume);
+
+    // Group into top 2 or 3 + Others for clean card presentation matching screenshot
+    let displayList = [];
+    if (sortedList.length <= 3) {
+      displayList = sortedList;
+    } else {
+      const top2 = sortedList.slice(0, 2);
+      const remaining = sortedList.slice(2);
+      const othersVol = remaining.reduce((acc, s) => acc + s.volume, 0);
+      const othersTxns = remaining.reduce((acc, s) => acc + s.txnCount, 0);
+      const othersShare = totalVolume > 0 ? ((othersVol / totalVolume) * 100).toFixed(1) : '0.0';
+      displayList = [
+        ...top2,
+        {
+          service: 'OTHERS',
+          displayName: 'Others',
+          volume: othersVol,
+          txnCount: othersTxns,
+          share: othersShare,
+          shareNum: parseFloat(othersShare) || 0
+        }
+      ];
+    }
 
     const labels = displayList.map(s => s.displayName);
     const dataValues = displayList.map(s => s.shareNum);
-    const colors = displayList.map(s => this.SERVICE_COLORS[s.displayName] || this.SERVICE_COLORS[s.service] || '#8b5cf6');
+    const colors = displayList.map(s => this.SERVICE_COLORS[s.displayName] || this.SERVICE_COLORS[s.service] || '#f59e0b');
 
     // Render Donut Chart
     this.donutChartInstance = new Chart(ctx, {
@@ -529,9 +552,9 @@ const Dashboard = {
         labels: labels,
         datasets: [{
           data: dataValues.length > 0 && totalVolume > 0 ? dataValues : [42, 34, 24],
-          backgroundColor: colors.length > 0 && totalVolume > 0 ? colors : ['#2563eb', '#16a34a', '#8b5cf6'],
+          backgroundColor: colors.length > 0 && totalVolume > 0 ? colors : ['#2563eb', '#16a34a', '#f59e0b'],
           borderWidth: 0,
-          hoverOffset: 4
+          hoverOffset: 3
         }]
       },
       options: {
@@ -551,23 +574,20 @@ const Dashboard = {
             }
           }
         },
-        cutout: '65%'
+        cutout: '68%'
       }
     });
 
-    // Render Detailed Legend for ALL 8 services with display name, volume & share
+    // Render Compact Legend matching screenshot (media_1795970687077_f5fd8e5a.jpg)
     legendContainer.innerHTML = displayList.map((item, idx) => {
-      const c = colors[idx] || '#8b5cf6';
+      const c = colors[idx] || '#f59e0b';
       return `
-        <div class="flex items-center justify-between text-slate-300 py-1 hover:text-white transition group">
-          <span class="flex items-center gap-1.5 min-w-0 pr-1">
-            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${c}"></span>
-            <span class="font-semibold text-xs whitespace-nowrap cursor-pointer hover:text-brand-400 transition" onclick="Services.openService('${item.service}')">${item.displayName}</span>
+        <div class="flex items-center justify-between text-slate-300 py-0.5 text-xs leading-tight">
+          <span class="flex items-center gap-1.5 min-w-0 pr-1 truncate">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${c}"></span>
+            <span class="font-medium truncate text-slate-300 text-[11px]" title="${item.displayName}">${item.displayName}</span>
           </span>
-          <div class="flex items-center gap-2 shrink-0 font-mono">
-            <span class="text-[11px] text-slate-400">${this.formatRupee(item.volume)}</span>
-            <span class="font-bold text-white text-xs w-11 text-right">${item.share}%</span>
-          </div>
+          <span class="font-bold text-white font-mono text-[11px] shrink-0">${item.share}%</span>
         </div>
       `;
     }).join('');
@@ -784,9 +804,9 @@ const Dashboard = {
 
     this.lowestClientsList = lowest;
 
-    // 3. Render Top & Lowest Performing Clients Tables (Side-by-side)
-    this.renderTopClientsTable(highest.slice(0, 5), periodTotalSales);
-    this.renderLowestClientsTable(lowest.slice(0, 5), periodTotalSales);
+    // 3. Render Top & Lowest Performing Clients Tables (Side-by-side) - Top 3 matching snapshot
+    this.renderTopClientsTable(highest.slice(0, 3), periodTotalSales);
+    this.renderLowestClientsTable(lowest.slice(0, 3), periodTotalSales);
 
     // Render single merchant references for insights and quick action
     const top = highest[0] || { clientName: 'M/s. Sunrise Enterprises', volume: 45750, clientId: '' };
@@ -812,6 +832,11 @@ const Dashboard = {
     if (lowNameEl) lowNameEl.textContent = low.clientName;
     if (lowAmtEl) lowAmtEl.textContent = this.formatRupee(low.volume);
     if (lowShareEl) lowShareEl.textContent = `(${lowShare}% of Total Sales)`;
+
+    // Refresh Quick Insights with calculated client stats
+    if (this.cachedServiceList && this.cachedServiceList.length > 0) {
+      this.renderQuickInsights(this.cachedServiceList, periodTotalSales, 0);
+    }
   },
 
   renderTopClientsTable(topList, periodTotalSales) {
@@ -853,9 +878,9 @@ const Dashboard = {
         <tr class="hover:bg-slate-800/40 transition">
           <td class="py-2.5 px-3 text-center">${badgeHtml}</td>
           <td class="py-2.5 px-3">
-            <div class="flex items-center gap-2">
-              <span class="font-bold text-white text-xs cursor-pointer hover:text-brand-400 transition truncate max-w-[170px]" onclick="Calling.openCallModalById('${c.clientId}')" title="${c.clientName}">${c.clientName}</span>
-              ${c.mobile ? `<button onclick="Calling.openCallModalById('${c.clientId}')" class="text-emerald-400 hover:text-emerald-300 p-0.5 rounded transition" title="Call ${c.mobile}"><i data-lucide="phone" class="w-3 h-3"></i></button>` : ''}
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-bold text-white text-xs cursor-pointer hover:text-brand-400 transition truncate max-w-[100px] xl:max-w-[140px]" onclick="Calling.openCallModalById('${c.clientId}')" title="${c.clientName}">${c.clientName}</span>
+              ${c.mobile ? `<button onclick="Calling.openCallModalById('${c.clientId}')" class="text-emerald-400 hover:text-emerald-300 p-0.5 rounded transition shrink-0" title="Call ${c.mobile}"><i data-lucide="phone" class="w-3 h-3"></i></button>` : ''}
             </div>
           </td>
           <td class="py-2.5 px-3 text-right font-mono text-white text-xs font-semibold">
@@ -888,9 +913,9 @@ const Dashboard = {
         <tr class="hover:bg-slate-800/40 transition">
           <td class="py-2.5 px-3 text-center font-bold text-slate-400 text-xs">${idx + 1}</td>
           <td class="py-2.5 px-3">
-            <div class="flex items-center gap-2">
-              <span class="font-bold text-white text-xs cursor-pointer hover:text-rose-400 transition truncate max-w-[170px]" onclick="Calling.openCallModalById('${c.clientId}')" title="${c.clientName}">${c.clientName}</span>
-              ${c.mobile ? `<button onclick="Calling.openCallModalById('${c.clientId}')" class="text-rose-400 hover:text-rose-300 p-0.5 rounded transition" title="Call ${c.mobile}"><i data-lucide="phone-outgoing" class="w-3 h-3"></i></button>` : ''}
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-bold text-white text-xs cursor-pointer hover:text-rose-400 transition truncate max-w-[100px] xl:max-w-[140px]" onclick="Calling.openCallModalById('${c.clientId}')" title="${c.clientName}">${c.clientName}</span>
+              ${c.mobile ? `<button onclick="Calling.openCallModalById('${c.clientId}')" class="text-rose-400 hover:text-rose-300 p-0.5 rounded transition shrink-0" title="Call ${c.mobile}"><i data-lucide="phone-outgoing" class="w-3 h-3"></i></button>` : ''}
             </div>
           </td>
           <td class="py-2.5 px-3 text-right font-mono text-white text-xs font-semibold">
@@ -1154,33 +1179,53 @@ const Dashboard = {
   },
 
   // ============================================================================
-  // 10. ROW 3 (RIGHT): QUICK INSIGHTS
+  // 10. ROW 3 (RIGHT): QUICK INSIGHTS (MATCHING SCREENSHOT WITH 4 ITEMS & ICONS)
   // ============================================================================
 
   renderQuickInsights(serviceList, totalVolume, totalTxns) {
-    const elTopService = document.getElementById('insight-top-service');
-    const elTopClient = document.getElementById('insight-top-client');
-    const elLowClient = document.getElementById('insight-lowest-client');
-
     const sortedByVol = [...serviceList].sort((a, b) => b.volume - a.volume);
     const topService = sortedByVol[0] || { displayName: 'Recharge', share: '42.2' };
+    const secondService = sortedByVol[1] || { displayName: 'AEPS', share: '34.1' };
     const topClient = this.cachedTopMerchant || { clientName: 'Sunrise Enterprises', volume: 45750 };
-    const topClientShare = totalVolume > 0 && topClient.volume ? ((topClient.volume / totalVolume) * 100).toFixed(2) : '16.04';
+    const topClientShare = totalVolume > 0 && topClient.volume ? ((topClient.volume / totalVolume) * 100).toFixed(1) : '15.3';
 
-    if (elTopService) {
-      elTopService.innerHTML = `<strong>${topService.displayName}</strong> led sales with <strong>${topService.share}%</strong> contribution.`;
+    // Zero-sales clients count
+    const zeroSalesCount = (this.lowestClientsList || []).filter(c => c.volume === 0).length;
+
+    // Item 1 (Green rising graph icon): Top Service Contribution
+    const elItem1 = document.getElementById('insight-item-1') || document.getElementById('insight-top-service');
+    if (elItem1) {
+      elItem1.innerHTML = `<strong>${topService.displayName}</strong> contributed <strong>${topService.share}%</strong> of total sales.`;
     }
 
-    if (elTopClient) {
-      elTopClient.innerHTML = `Top client generated <strong>${topClientShare}%</strong> of total sales.`;
+    // Item 2 (Blue users icon): Top Client Contribution
+    const elItem2 = document.getElementById('insight-item-2') || document.getElementById('insight-top-client');
+    if (elItem2) {
+      elItem2.innerHTML = `Top client (<strong>${topClient.clientName}</strong>) contributed <strong>${topClientShare}%</strong> of total sales.`;
     }
 
-    if (elLowClient) {
-      const lowClient = this.cachedLowestMerchant;
-      if (lowClient && lowClient.volume > 0) {
-        elLowClient.innerHTML = `Lowest active client recorded <strong>${this.formatRupee(lowClient.volume)}</strong> sales.`;
+    // Item 3 (Orange warning icon): Inactive / Zero-sales clients
+    const elItem3 = document.getElementById('insight-item-3') || document.getElementById('insight-lowest-client');
+    if (elItem3) {
+      if (zeroSalesCount > 0) {
+        elItem3.innerHTML = `<strong>${zeroSalesCount}</strong> client${zeroSalesCount > 1 ? 's' : ''} have no transactions in this period.`;
       } else {
-        elLowClient.innerHTML = `Lowest client had <strong>no sales</strong> in selected period.`;
+        const lowClient = this.cachedLowestMerchant;
+        if (lowClient && lowClient.volume > 0) {
+          elItem3.innerHTML = `Lowest client recorded <strong>${this.formatRupee(lowClient.volume)}</strong> sales.`;
+        } else {
+          elItem3.innerHTML = `All active clients achieved healthy transaction volumes.`;
+        }
+      }
+    }
+
+    // Item 4 (Purple info icon): Second Top Service or Total Transactions
+    const elItem4 = document.getElementById('insight-item-4');
+    if (elItem4) {
+      if (secondService && secondService.volume > 0) {
+        elItem4.innerHTML = `<strong>${secondService.displayName}</strong> contributed <strong>${secondService.share}%</strong> of total sales.`;
+      } else {
+        elItem4.innerHTML = `Total <strong>${this.formatCount(totalTxns)}</strong> transactions processed in period.`;
       }
     }
   },
