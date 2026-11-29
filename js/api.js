@@ -284,7 +284,7 @@ const Api = {
           yestStr = distinctDates[0];
         }
 
-        let yesterdaySales = { volume: 0, count: 0, date: yestStr, displayDate: Config.formatDateDisplay(yestStr) };
+        let yesterdaySales = { volume: 0, count: 0, date: yestStr, displayDate: Config.formatDisplayDate ? Config.formatDisplayDate(yestStr) : yestStr };
         let monthlySales = { volume: 0, count: 0 };
         let yearlySales = { volume: 0, count: 0 };
 

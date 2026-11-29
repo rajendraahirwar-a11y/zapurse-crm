@@ -18,74 +18,115 @@ const Dashboard = {
   customFromDate: '',
   customToDate: '',
 
-  async load() {
+  formatDisplayDate(dStr) {
+    if (!dStr) return '';
+    if (window.Config && typeof Config.formatDisplayDate === 'function') {
+      return Config.formatDisplayDate(dStr);
+    }
+    if (window.Config && typeof Config.formatDateDisplay === 'function') {
+      return Config.formatDateDisplay(dStr);
+    }
+    return String(dStr);
+  },
+
+  async load(forceRefresh = false) {
+    const reloadBtnIcon = document.getElementById('icon-reload-dashboard');
+    if (forceRefresh && reloadBtnIcon) {
+      reloadBtnIcon.classList.add('animate-spin');
+    }
+
     try {
-      // Show loading feedback if no cache is immediately available
-      const tbody = document.getElementById('sales-tbody');
-      const hasCached = (Api._cache && Api._cache['getInitialData']) || sessionStorage.getItem('zap_cache_getInitialData');
-      if (tbody && !hasCached) {
-        tbody.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-slate-400 font-medium"><i data-lucide="loader-2" class="w-4 h-4 animate-spin inline mr-2 text-brand-400"></i>Loading live sales transactions...</td></tr>`;
-        if (window.lucide) lucide.createIcons();
-      }
-
-      const data = await Api.get('getInitialData');
-      
-      // Determine Yesterday & Today date strings
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      this.systemTodayDate = data.kpis?.today?.date || `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-
-      const yDate = new Date(now);
-      yDate.setDate(now.getDate() - 1);
-      this.systemYesterdayDate = data.kpis?.yesterday?.date || `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
-
-      // 1. Render Top 4 KPI Cards
-      this.renderKPIs(data.kpis);
-
-      // 1.5. Render Fintech Services Sales Matrix Table (User Requested Service-wise breakdown)
-      this.renderServicesMatrix(data.servicesMatrix, data.matrixTotal, data.kpis?.yesterday);
-
-      // 2. Render Monthly Sales Bar Chart (Jan - Dec Flow & MoM Trajectory)
-      this.cachedChartData = data.chartData || [];
-      this.renderChart(this.cachedChartData);
-
-      // 3. Render Lowest Performing Clients Alert Box
-      const lowestClients = (data.lowestPerforming || []).filter(item => !Config.isPaymentGatewayUser(item.clientName, item.mobile));
-      this.renderLowestPerforming(lowestClients);
-
-      // 4. Render Master Sales Table (Skip Payment Gateway User & non-Success for Emitra Mobile App)
-      const rawSales = data.recentSales || [];
-      this.allSalesData = rawSales.filter(item => {
-        if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
-        const svc = String(item.serviceName || '').toUpperCase();
-        if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
-          const st = String(item.status || item.transactionStatus || '').trim().toLowerCase();
-          if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
-        }
-        return true;
-      });
-
-      // Auto-fallback: If yesterday date has no rows in allSalesData, use latest recorded date
-      if (this.allSalesData.length > 0) {
-        const hasYesterday = this.allSalesData.some(d => Config.toIsoDate(d.isoDate || d.date).startsWith(this.systemYesterdayDate));
-        if (!hasYesterday) {
-          // Sort dates descending to find latest closed date
-          const dates = [...new Set(this.allSalesData.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
-          if (dates.length > 0) {
-            this.systemYesterdayDate = dates[0];
+      // 1. Instant Render from Cache (Stale-While-Revalidate: 0ms initial load)
+      const cacheKey = 'getInitialData';
+      let cached = (!forceRefresh && Api._cache && Api._cache[cacheKey]);
+      if (!cached && !forceRefresh) {
+        try {
+          const stored = sessionStorage.getItem('zap_cache_' + cacheKey);
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (parsed && parsed.data) cached = parsed.data;
           }
+        } catch (e) {}
+      }
+
+      if (cached) {
+        this.applyDashboardData(cached);
+      } else {
+        const tbody = document.getElementById('sales-tbody');
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-slate-400 font-medium"><i data-lucide="loader-2" class="w-4 h-4 animate-spin inline mr-2 text-brand-400"></i>Loading live sales transactions...</td></tr>`;
+          if (window.lucide) lucide.createIcons();
         }
       }
 
-      this.populateServiceDropdowns(data.services || []);
-      
-      // Apply default date filter (Yesterday)
-      this.setDateFilter('yesterday', false);
-      this.filterSalesTable();
-
+      // 2. Fetch fresh data (network request)
+      const data = await Api.get('getInitialData', {}, { bypassCache: forceRefresh });
+      if (data) {
+        this.applyDashboardData(data);
+      }
     } catch (err) {
       console.error('Failed to load dashboard:', err);
+    } finally {
+      if (reloadBtnIcon) {
+        reloadBtnIcon.classList.remove('animate-spin');
+      }
     }
+  },
+
+  applyDashboardData(data) {
+    if (!data) return;
+
+    // Determine Yesterday & Today date strings
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    this.systemTodayDate = data.kpis?.today?.date || `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+    const yDate = new Date(now);
+    yDate.setDate(now.getDate() - 1);
+    this.systemYesterdayDate = data.kpis?.yesterday?.date || `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
+
+    // 1. Render Top 4 KPI Cards
+    this.renderKPIs(data.kpis);
+
+    // 1.5. Render Fintech Services Sales Matrix Table (User Requested Service-wise breakdown)
+    this.renderServicesMatrix(data.servicesMatrix, data.matrixTotal, data.kpis?.yesterday);
+
+    // 2. Render Monthly Sales Bar Chart (Jan - Dec Flow & MoM Trajectory)
+    this.cachedChartData = data.chartData || [];
+    this.renderChart(this.cachedChartData);
+
+    // 3. Render Lowest Performing Clients Alert Box
+    const lowestClients = (data.lowestPerforming || []).filter(item => !Config.isPaymentGatewayUser(item.clientName, item.mobile));
+    this.renderLowestPerforming(lowestClients);
+
+    // 4. Render Master Sales Table (Skip Payment Gateway User & non-Success for Emitra Mobile App)
+    const rawSales = data.recentSales || [];
+    this.allSalesData = rawSales.filter(item => {
+      if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
+      const svc = String(item.serviceName || '').toUpperCase();
+      if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
+        const st = String(item.status || item.transactionStatus || '').trim().toLowerCase();
+        if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
+      }
+      return true;
+    });
+
+    // Auto-fallback: If yesterday date has no rows in allSalesData, use latest recorded date
+    if (this.allSalesData.length > 0) {
+      const hasYesterday = this.allSalesData.some(d => Config.toIsoDate(d.isoDate || d.date).startsWith(this.systemYesterdayDate));
+      if (!hasYesterday) {
+        const dates = [...new Set(this.allSalesData.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
+        if (dates.length > 0) {
+          this.systemYesterdayDate = dates[0];
+        }
+      }
+    }
+
+    this.populateServiceDropdowns(data.services || []);
+    
+    // Apply default date filter (Yesterday)
+    this.setDateFilter('yesterday', false);
+    this.filterSalesTable();
   },
 
   renderKPIs(kpis) {
@@ -98,7 +139,7 @@ const Dashboard = {
     document.getElementById('kpi-yesterday-count').textContent = formatCount(kpis.yesterday?.count);
     const kpiYDate = document.getElementById('kpi-yesterday-date');
     if (kpiYDate && (kpis.yesterday?.displayDate || this.systemYesterdayDate)) {
-      const dStr = kpis.yesterday?.displayDate || Config.formatDateDisplay(this.systemYesterdayDate);
+      const dStr = kpis.yesterday?.displayDate || this.formatDisplayDate(this.systemYesterdayDate);
       kpiYDate.textContent = `Date: ${dStr}`;
     }
 
@@ -120,7 +161,7 @@ const Dashboard = {
 
     // Format Yesterday Label & Badge
     const yLabel = document.getElementById('matrix-yesterday-label');
-    const yDisplay = yesterdayKpi?.displayDate || Config.formatDateDisplay(this.systemYesterdayDate);
+    const yDisplay = yesterdayKpi?.displayDate || this.formatDisplayDate(this.systemYesterdayDate);
     if (yLabel) {
       yLabel.textContent = `Yesterday / Closed Day: ${yDisplay}`;
     }

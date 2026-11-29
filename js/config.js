@@ -237,5 +237,9 @@ const Config = {
     const mon = months[parseInt(m[2], 10) - 1] || 'Nov';
     const d = m[3];
     return `${d} - ${mon} - ${y}`;
+  },
+
+  formatDateDisplay(dStr) {
+    return this.formatDisplayDate(dStr);
   }
 };
