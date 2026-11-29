@@ -189,6 +189,7 @@ const Dashboard = {
     // Save backend references
     this.backendKpis = data.kpis || {};
     this.backendMatrix = data.servicesMatrix || [];
+    this.servicesMatrix = this.backendMatrix; // For services.js and cross-module compatibility
     this.backendHighest = data.highestPerforming || [];
     this.backendLowest = data.lowestPerforming || [];
     this.rawClients = data.rawClients || data.clients || [];
@@ -230,14 +231,11 @@ const Dashboard = {
       return true;
     });
 
-    // Auto-fallback: If yesterday date has 0 records in allSalesData, use latest recorded date
-    if (this.allSalesData.length > 0) {
-      const hasYesterday = this.allSalesData.some(d => this.toIso(d.isoDate || d.date).startsWith(this.systemYesterdayDate));
-      if (!hasYesterday) {
-        const dates = [...new Set(this.allSalesData.map(d => this.toIso(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
-        if (dates.length > 0) {
-          this.systemYesterdayDate = dates[0];
-        }
+    // Fallback: If yesterday date is not set, use latest recorded date
+    if (!this.systemYesterdayDate && this.allSalesData.length > 0) {
+      const dates = [...new Set(this.allSalesData.map(d => this.toIso(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
+      if (dates.length > 0) {
+        this.systemYesterdayDate = dates[0];
       }
     }
 
@@ -383,8 +381,6 @@ const Dashboard = {
       return true;
     });
 
-    const useBackendYesterday = (this.activeDateFilter === 'yesterday' && filtered.length === 0 && this.backendKpis?.yesterday?.volume > 0);
-
     let totalVolume = 0;
     let totalTxns = 0;
     const activeClientsSet = new Set();
@@ -394,17 +390,51 @@ const Dashboard = {
       serviceMap[s] = { volume: 0, txnCount: 0 };
     });
 
-    if (useBackendYesterday) {
-      totalVolume = Number(this.backendKpis.yesterday.volume || 0);
-      totalTxns = Number(this.backendKpis.yesterday.count || 0);
+    if (this.activeDateFilter === 'yesterday') {
+      // 1. Priority 1: Use backend pre-aggregated servicesMatrix for all 8 services
+      // This contains the authoritative totals computed directly by Google Apps Script across all sheet rows
+      if (Array.isArray(this.backendMatrix) && this.backendMatrix.length > 0) {
+        this.backendMatrix.forEach(m => {
+          const s = this.canonicalServiceName(m.serviceName);
+          if (!serviceMap[s]) serviceMap[s] = { volume: 0, txnCount: 0 };
+          const yVol = Number(m.yesterday?.volume || 0);
+          const yCount = Number(m.yesterday?.count || 0);
+          serviceMap[s].volume = Math.max(serviceMap[s].volume, yVol);
+          serviceMap[s].txnCount = Math.max(serviceMap[s].txnCount, yCount);
+        });
+      }
 
-      (this.backendMatrix || []).forEach(m => {
-        const s = this.canonicalServiceName(m.serviceName);
-        if (!serviceMap[s]) serviceMap[s] = { volume: 0, txnCount: 0 };
-        serviceMap[s].volume += Number(m.yesterday?.volume || 0);
-        serviceMap[s].txnCount += Number(m.yesterday?.count || 0);
+      // 2. Tally active clients and merge any additional filtered rows
+      filtered.forEach(item => {
+        const vol = Number(item.volume || item.amount || 0);
+        const count = Number(item.txnCount || item.count || 1);
+        const svc = this.canonicalServiceName(item.serviceName);
+
+        const clientId = item.clientId || item.mobile || item.clientName;
+        if (clientId) activeClientsSet.add(clientId);
+
+        if (!serviceMap[svc]) {
+          serviceMap[svc] = { volume: 0, txnCount: 0 };
+        }
+        if (serviceMap[svc].volume === 0 && vol > 0) {
+          serviceMap[svc].volume = vol;
+          serviceMap[svc].txnCount = count;
+        }
       });
+
+      // 3. Sum across all 8 canonical services
+      totalVolume = Object.values(serviceMap).reduce((a, b) => a + (Number(b.volume) || 0), 0);
+      totalTxns = Object.values(serviceMap).reduce((a, b) => a + (Number(b.txnCount) || 0), 0);
+
+      // Verify against backendKpis.yesterday if backend reported higher grand totals
+      if (Number(this.backendKpis?.yesterday?.volume || 0) > totalVolume) {
+        totalVolume = Number(this.backendKpis.yesterday.volume);
+      }
+      if (Number(this.backendKpis?.yesterday?.count || 0) > totalTxns) {
+        totalTxns = Number(this.backendKpis.yesterday.count);
+      }
     } else {
+      // Custom date filter: compute directly from filtered items
       filtered.forEach(item => {
         const vol = Number(item.volume || item.amount || 0);
         const count = Number(item.txnCount || item.count || 1);
@@ -424,9 +454,9 @@ const Dashboard = {
       });
     }
 
-    const totalClientsCount = useBackendYesterday 
-      ? Math.max(1, Math.round(totalTxns / 2)) 
-      : activeClientsSet.size;
+    const totalClientsCount = activeClientsSet.size > 0 
+      ? activeClientsSet.size 
+      : (totalTxns > 0 ? Math.max(1, Math.round(totalTxns / 2)) : 0);
 
     // 2. Render Row 1: 4 Cards
     const elVol = document.getElementById('dash-hero-volume');

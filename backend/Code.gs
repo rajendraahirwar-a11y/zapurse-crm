@@ -790,6 +790,22 @@ function updateAllServicesInMasterSheet(customFromDate, customToDate) {
  * ============================================================================
  */
 /**
+ * Standardize service names across all fintech operations
+ */
+function canonicalServiceName(name) {
+  const raw = String(name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (raw.includes("MOBILEAPP") || raw.includes("EMITRA")) return "RISLMOBILEAPP";
+  if (raw.includes("AEPS")) return "ZAPAEPS";
+  if (raw === "RISLUPI") return "RISLUPI";
+  if (raw.includes("UPI")) return "ZAPUPI";
+  if (raw.includes("DMT")) return "RISLDMT";
+  if (raw.includes("RISLRECHARGE")) return "RISLRECHARGE";
+  if (raw.includes("RECHARGE")) return "ZAPRECHARGE";
+  if (raw.includes("B2C")) return "B2C";
+  return raw || "ZAPAEPS";
+}
+
+/**
  * Helper to parse transactions from any given sheet
  */
 function parseSheetRows(sheet, defaultServiceName) {
@@ -861,14 +877,7 @@ function parseSheetRows(sheet, defaultServiceName) {
         : defaultServiceName;
 
     if (sName) {
-      const cleanS = String(sName).toUpperCase().replace(/[^A-Z0-9]/g, "");
-      for (let sIdx = 0; sIdx < CONFIG.SERVICE_TYPES.length; sIdx++) {
-        const standardS = CONFIG.SERVICE_TYPES[sIdx];
-        if (cleanS === standardS.toUpperCase().replace(/[^A-Z0-9]/g, "")) {
-          sName = standardS;
-          break;
-        }
-      }
+      sName = canonicalServiceName(sName);
     }
     const dateRaw = dateIdx !== -1 ? r[dateIdx] : "";
     const isoDateStr = normalizeDateString(dateRaw);
@@ -1627,14 +1636,7 @@ function getInitialDataHandler(params) {
   // Fast Loop over parsed Sales Data
   for (let i = 0; i < allSales.length; i++) {
     const s = allSales[i];
-    let sName = (s.serviceName || "GENERAL").toUpperCase().trim();
-    const cleanS = sName.replace(/[^A-Z0-9]/g, "");
-    for (let c = 0; c < standardServices.length; c++) {
-      if (cleanS === standardServices[c].toUpperCase().replace(/[^A-Z0-9]/g, "")) {
-        sName = standardServices[c];
-        break;
-      }
-    }
+    const sName = canonicalServiceName(s.serviceName || "GENERAL");
     if (!serviceMatrixMap[sName]) {
       serviceMatrixMap[sName] = {
         serviceName: sName,
@@ -1900,7 +1902,7 @@ function getInitialDataHandler(params) {
     })
     .slice(0, 5);
 
-  const recentSales = allSales.slice(-1000).reverse();
+  const recentSales = (allSales.length > 5000 ? allSales.slice(-5000) : allSales).slice().reverse();
 
   let services = CONFIG.SERVICE_TYPES;
   if (configMap["Services_List"]) {
@@ -1949,7 +1951,7 @@ function getInitialDataHandler(params) {
  */
 function getServiceDataHandler(serviceName, fromDate, toDate) {
   if (!serviceName) return { error: "serviceName required" };
-  const targetClean = String(serviceName).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const targetClean = canonicalServiceName(serviceName);
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const allSales = getMasterSalesData(ss);
@@ -1964,7 +1966,7 @@ function getServiceDataHandler(serviceName, fromDate, toDate) {
 
   for (let i = 0; i < allSales.length; i++) {
     const s = allSales[i];
-    const rowClean = String(s.serviceName || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const rowClean = canonicalServiceName(s.serviceName);
     if (rowClean !== targetClean && targetClean !== "ALL") {
       continue;
     }
@@ -2035,7 +2037,7 @@ function getServiceDataHandler(serviceName, fromDate, toDate) {
     .sort((a, b) => a.volume - b.volume)
     .slice(0, 5);
 
-  const latestTxns = transactions.slice(-500).reverse();
+  const latestTxns = transactions.slice(-1000).reverse();
   const availableDates = [...new Set(transactions.map(function (t) { return t.isoDate; }).filter(Boolean))].sort().reverse();
 
   return {

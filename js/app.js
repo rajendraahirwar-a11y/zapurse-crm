@@ -88,16 +88,19 @@ const App = {
 
     if (badge) badge.textContent = services.length;
 
-    container.innerHTML = services.map(s => `
+    container.innerHTML = services.map(s => {
+      const meta = (window.Config && Config.SERVICE_META && Config.SERVICE_META[s]);
+      const title = meta ? meta.title : s;
+      return `
       <a href="#service-${encodeURIComponent(s)}" onclick="Services.openService('${s}')"
         class="nav-link flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 transition group">
         <span class="flex items-center gap-2">
           <span class="w-1.5 h-1.5 rounded-full bg-brand-500 group-hover:scale-125 transition-transform"></span>
-          <span>${s}</span>
+          <span>${title}</span>
         </span>
         <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600 group-hover:text-slate-300"></i>
       </a>
-    `).join('');
+    `;}).join('');
 
     // Also sync all service filter dropdowns across views
     ['calling-filter-service', 'sales-filter-service'].forEach(id => {

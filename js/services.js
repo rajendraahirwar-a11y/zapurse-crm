@@ -15,7 +15,16 @@ const Services = {
   customToDate: '',
 
   cleanSvc(s) {
-    return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const raw = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (raw.includes('MOBILEAPP') || raw.includes('EMITRA')) return 'RISLMOBILEAPP';
+    if (raw.includes('AEPS')) return 'ZAPAEPS';
+    if (raw === 'RISLUPI') return 'RISLUPI';
+    if (raw.includes('UPI')) return 'ZAPUPI';
+    if (raw.includes('DMT')) return 'RISLDMT';
+    if (raw.includes('RISLRECHARGE')) return 'RISLRECHARGE';
+    if (raw.includes('RECHARGE')) return 'ZAPRECHARGE';
+    if (raw.includes('B2C')) return 'B2C';
+    return raw || 'ZAPAEPS';
   },
 
   async openService(serviceName) {
@@ -117,8 +126,8 @@ const Services = {
 
     // Instant KPI pre-render from servicesMatrix if sales list was empty
     if (!hasPreRendered) {
-      let matrixList = (window.Dashboard && Array.isArray(Dashboard.servicesMatrix))
-        ? Dashboard.servicesMatrix
+      let matrixList = (window.Dashboard && (Dashboard.servicesMatrix || Dashboard.backendMatrix))
+        ? (Dashboard.servicesMatrix || Dashboard.backendMatrix)
         : (window.Api && Api._cache?.['getInitialData']?.servicesMatrix ? Api._cache['getInitialData'].servicesMatrix : []);
       if (!matrixList || matrixList.length === 0) {
         try {
