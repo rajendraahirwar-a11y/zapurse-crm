@@ -514,28 +514,9 @@ const Dashboard = {
       this.donutChartInstance = null;
     }
 
-    // Active services sorted by volume descending
-    const activeServices = serviceList.filter(s => s.volume > 0).sort((a, b) => b.volume - a.volume);
-    let displayList = [];
-
-    if (activeServices.length <= 5) {
-      displayList = activeServices.length > 0 ? activeServices : serviceList.slice(0, 4);
-    } else {
-      const top5 = activeServices.slice(0, 5);
-      const otherVolume = activeServices.slice(5).reduce((acc, s) => acc + s.volume, 0);
-      const otherShare = totalVolume > 0 ? ((otherVolume / totalVolume) * 100).toFixed(1) : '0.0';
-      displayList = [
-        ...top5,
-        {
-          service: 'Others',
-          displayName: 'Others',
-          volume: otherVolume,
-          txnCount: 0,
-          share: otherShare,
-          shareNum: parseFloat(otherShare) || 0
-        }
-      ];
-    }
+    // ALWAYS display ALL 8 canonical services, sorted by volume descending (top services first)
+    const sortedList = [...serviceList].sort((a, b) => b.volume - a.volume);
+    const displayList = sortedList;
 
     const labels = displayList.map(s => s.displayName);
     const dataValues = displayList.map(s => s.shareNum);
@@ -574,18 +555,18 @@ const Dashboard = {
       }
     });
 
-    // Render Detailed Legend with display name, volume & share
+    // Render Detailed Legend for ALL 8 services with display name, volume & share
     legendContainer.innerHTML = displayList.map((item, idx) => {
       const c = colors[idx] || '#8b5cf6';
       return `
-        <div class="flex items-center justify-between text-slate-300 py-1 hover:text-white transition">
-          <span class="flex items-center gap-2 truncate">
+        <div class="flex items-center justify-between text-slate-300 py-1 hover:text-white transition group">
+          <span class="flex items-center gap-1.5 min-w-0 pr-1">
             <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${c}"></span>
-            <span class="truncate font-semibold text-xs cursor-pointer hover:text-brand-400" onclick="Services.openService('${item.service}')">${item.displayName}</span>
+            <span class="font-semibold text-xs whitespace-nowrap cursor-pointer hover:text-brand-400 transition" onclick="Services.openService('${item.service}')">${item.displayName}</span>
           </span>
-          <div class="flex items-center gap-2 shrink-0">
-            <span class="text-[11px] text-slate-400 font-mono">${this.formatRupee(item.volume)}</span>
-            <span class="font-bold text-white font-mono text-xs w-11 text-right">${item.share}%</span>
+          <div class="flex items-center gap-2 shrink-0 font-mono">
+            <span class="text-[11px] text-slate-400">${this.formatRupee(item.volume)}</span>
+            <span class="font-bold text-white text-xs w-11 text-right">${item.share}%</span>
           </div>
         </div>
       `;
