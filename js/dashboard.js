@@ -907,7 +907,6 @@ const Dashboard = {
     }).join('');
     if (window.lucide) lucide.createIcons();
   },
-  },
 
   callTopMerchant() {
     if (this.cachedTopMerchant && this.cachedTopMerchant.clientId) {
