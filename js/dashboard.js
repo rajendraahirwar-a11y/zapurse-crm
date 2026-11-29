@@ -505,7 +505,7 @@ const Dashboard = {
   // ============================================================================
 
   renderMiniDonutChart(serviceList, totalVolume) {
-    const ctx = document.getElementById('miniServiceContributionChart');
+    const ctx = document.getElementById('miniServiceContributionChart') || document.getElementById('serviceContributionChart');
     const legendContainer = document.getElementById('service-contribution-legend');
     if (!ctx || !legendContainer) return;
 
@@ -514,17 +514,18 @@ const Dashboard = {
       this.donutChartInstance = null;
     }
 
-    // Top 3 services + Others
-    const activeServices = serviceList.filter(s => s.volume > 0);
-    let topList = [];
-    if (activeServices.length <= 3) {
-      topList = activeServices.length > 0 ? activeServices : serviceList.slice(0, 3);
+    // Active services sorted by volume descending
+    const activeServices = serviceList.filter(s => s.volume > 0).sort((a, b) => b.volume - a.volume);
+    let displayList = [];
+
+    if (activeServices.length <= 5) {
+      displayList = activeServices.length > 0 ? activeServices : serviceList.slice(0, 4);
     } else {
-      const top3 = activeServices.slice(0, 3);
-      const otherVolume = activeServices.slice(3).reduce((acc, s) => acc + s.volume, 0);
+      const top5 = activeServices.slice(0, 5);
+      const otherVolume = activeServices.slice(5).reduce((acc, s) => acc + s.volume, 0);
       const otherShare = totalVolume > 0 ? ((otherVolume / totalVolume) * 100).toFixed(1) : '0.0';
-      topList = [
-        ...top3,
+      displayList = [
+        ...top5,
         {
           service: 'Others',
           displayName: 'Others',
@@ -536,9 +537,9 @@ const Dashboard = {
       ];
     }
 
-    const labels = topList.map(s => s.displayName);
-    const dataValues = topList.map(s => s.shareNum);
-    const colors = topList.map(s => this.SERVICE_COLORS[s.displayName] || this.SERVICE_COLORS[s.service] || '#8b5cf6');
+    const labels = displayList.map(s => s.displayName);
+    const dataValues = displayList.map(s => s.shareNum);
+    const colors = displayList.map(s => this.SERVICE_COLORS[s.displayName] || this.SERVICE_COLORS[s.service] || '#8b5cf6');
 
     // Render Donut Chart
     this.donutChartInstance = new Chart(ctx, {
@@ -549,7 +550,7 @@ const Dashboard = {
           data: dataValues.length > 0 && totalVolume > 0 ? dataValues : [42, 34, 24],
           backgroundColor: colors.length > 0 && totalVolume > 0 ? colors : ['#2563eb', '#16a34a', '#8b5cf6'],
           borderWidth: 0,
-          hoverOffset: 3
+          hoverOffset: 4
         }]
       },
       options: {
@@ -559,24 +560,33 @@ const Dashboard = {
           legend: { display: false },
           tooltip: {
             callbacks: {
-              label: (context) => ` ${context.label}: ${context.raw}%`
+              label: (context) => {
+                const item = displayList[context.dataIndex];
+                if (item && item.volume) {
+                  return ` ${context.label}: ${context.raw}% (${this.formatRupee(item.volume)})`;
+                }
+                return ` ${context.label}: ${context.raw}%`;
+              }
             }
           }
         },
-        cutout: '62%'
+        cutout: '65%'
       }
     });
 
-    // Render Legend
-    legendContainer.innerHTML = topList.map((item, idx) => {
+    // Render Detailed Legend with display name, volume & share
+    legendContainer.innerHTML = displayList.map((item, idx) => {
       const c = colors[idx] || '#8b5cf6';
       return `
-        <div class="flex items-center justify-between text-slate-300">
-          <span class="flex items-center gap-1.5 truncate">
-            <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${c}"></span>
-            <span class="truncate">${item.displayName}</span>
+        <div class="flex items-center justify-between text-slate-300 py-1 hover:text-white transition">
+          <span class="flex items-center gap-2 truncate">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${c}"></span>
+            <span class="truncate font-semibold text-xs cursor-pointer hover:text-brand-400" onclick="Services.openService('${item.service}')">${item.displayName}</span>
           </span>
-          <span class="font-bold text-white font-mono ml-2">${item.share}%</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-[11px] text-slate-400 font-mono">${this.formatRupee(item.volume)}</span>
+            <span class="font-bold text-white font-mono text-xs w-11 text-right">${item.share}%</span>
+          </div>
         </div>
       `;
     }).join('');
@@ -1074,12 +1084,13 @@ const Dashboard = {
     const elTopClient = document.getElementById('insight-top-client');
     const elLowClient = document.getElementById('insight-lowest-client');
 
-    const topService = serviceList[0] || { displayName: 'Recharge', share: '42.2' };
+    const sortedByVol = [...serviceList].sort((a, b) => b.volume - a.volume);
+    const topService = sortedByVol[0] || { displayName: 'Recharge', share: '42.2' };
     const topClient = this.cachedTopMerchant || { clientName: 'Sunrise Enterprises', volume: 45750 };
     const topClientShare = totalVolume > 0 && topClient.volume ? ((topClient.volume / totalVolume) * 100).toFixed(2) : '16.04';
 
     if (elTopService) {
-      elTopService.innerHTML = `<strong>${topService.displayName}</strong> service contributed <strong>${topService.share}%</strong> of total sales.`;
+      elTopService.innerHTML = `<strong>${topService.displayName}</strong> led sales with <strong>${topService.share}%</strong> contribution.`;
     }
 
     if (elTopClient) {
@@ -1087,7 +1098,12 @@ const Dashboard = {
     }
 
     if (elLowClient) {
-      elLowClient.innerHTML = `Lowest client had <strong>no sales</strong> in selected period.`;
+      const lowClient = this.cachedLowestMerchant;
+      if (lowClient && lowClient.volume > 0) {
+        elLowClient.innerHTML = `Lowest active client recorded <strong>${this.formatRupee(lowClient.volume)}</strong> sales.`;
+      } else {
+        elLowClient.innerHTML = `Lowest client had <strong>no sales</strong> in selected period.`;
+      }
     }
   },
 
