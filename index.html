@@ -575,14 +575,97 @@
 
           </div>
 
-          <!-- 5. ROW 3: SALES SUMMARY TABLE (LEFT) + SALES TREND CHART (MIDDLE) + CLIENT PERFORMANCE (RIGHT) -->
+          <!-- 5. ROW 3: CLIENT PERFORMANCE - TOP & LOWEST PERFORMING CLIENTS SIDE BY SIDE -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+            <!-- LEFT: TOP PERFORMING CLIENTS TABLE -->
+            <div class="p-5 bg-slate-900 border border-slate-800 rounded-2xl shadow-sm flex flex-col justify-between">
+              <div>
+                <!-- Navy Blue Themed Header with Gold Trophy -->
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shadow-sm">
+                      <i data-lucide="trophy" class="w-4 h-4 text-amber-400"></i>
+                    </div>
+                    <h3 class="text-sm sm:text-base font-bold text-white tracking-tight">Top Performing Clients</h3>
+                  </div>
+                  <button type="button" onclick="Dashboard.showTopClientsModal()" class="px-3 py-1 rounded-xl text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition flex items-center gap-1.5">
+                    <span>View All</span>
+                    <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+
+                <!-- Top Clients Table -->
+                <div class="overflow-x-auto rounded-xl border border-slate-800 mt-3">
+                  <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr class="bg-slate-800/80 text-slate-300 border-b border-slate-700/80 font-semibold text-[11px]">
+                        <th class="py-2.5 px-3 w-12 text-center">#</th>
+                        <th class="py-2.5 px-3">Client Name</th>
+                        <th class="py-2.5 px-3 text-right">Total Sales</th>
+                        <th class="py-2.5 px-3 text-right">Share %</th>
+                        <th class="py-2.5 px-3 text-right">Transactions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="dash-top-clients-tbody" class="divide-y divide-slate-800/60 font-medium">
+                      <tr>
+                        <td colspan="5" class="text-center py-6 text-slate-400">Loading top clients...</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT: LOWEST PERFORMING CLIENTS TABLE -->
+            <div class="p-5 bg-slate-900 border border-slate-800 rounded-2xl shadow-sm flex flex-col justify-between">
+              <div>
+                <!-- Rose/Red Themed Header with Alert Trophy -->
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center justify-center shadow-sm">
+                      <i data-lucide="trophy" class="w-4 h-4 text-rose-400"></i>
+                    </div>
+                    <h3 class="text-sm sm:text-base font-bold text-white tracking-tight">Lowest Performing Clients</h3>
+                  </div>
+                  <button type="button" onclick="Dashboard.showLowestClientsModal()" class="px-3 py-1 rounded-xl text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition flex items-center gap-1.5">
+                    <span>View All</span>
+                    <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+
+                <!-- Lowest Clients Table -->
+                <div class="overflow-x-auto rounded-xl border border-slate-800 mt-3">
+                  <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr class="bg-slate-800/80 text-slate-300 border-b border-slate-700/80 font-semibold text-[11px]">
+                        <th class="py-2.5 px-3 w-12 text-center">#</th>
+                        <th class="py-2.5 px-3">Client Name</th>
+                        <th class="py-2.5 px-3 text-right">Total Sales</th>
+                        <th class="py-2.5 px-3 text-right">Share %</th>
+                        <th class="py-2.5 px-3 text-right">Transactions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="dash-lowest-clients-tbody" class="divide-y divide-slate-800/60 font-medium">
+                      <tr>
+                        <td colspan="5" class="text-center py-6 text-slate-400">Loading clients...</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- 6. ROW 4: SALES SUMMARY TABLE (LEFT) + SALES TREND CHART (RIGHT) -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
-            <!-- COLUMN 1: SALES SUMMARY TABLE (Col 4) -->
-            <div class="lg:col-span-4 p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3.5 shadow-sm flex flex-col justify-between">
+            <!-- LEFT: SALES SUMMARY TABLE (Col 6) -->
+            <div class="lg:col-span-6 p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3.5 shadow-sm flex flex-col justify-between">
               <div>
                 <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-                  <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                  <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
                     <i data-lucide="list" class="w-4 h-4 text-brand-400"></i>
                     <span>Sales Summary</span>
                   </h3>
@@ -620,11 +703,11 @@
               </div>
             </div>
 
-            <!-- COLUMN 2: SALES TREND LINE CHART (Col 4) -->
-            <div class="lg:col-span-4 p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3.5 shadow-sm flex flex-col justify-between">
+            <!-- RIGHT: SALES TREND LINE CHART (Col 6) -->
+            <div class="lg:col-span-6 p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3.5 shadow-sm flex flex-col justify-between">
               <div>
                 <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-                  <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                  <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
                     <i data-lucide="trending-up" class="w-4 h-4 text-blue-400"></i>
                     <span>Sales Trend</span>
                   </h3>
@@ -642,119 +725,6 @@
                   <canvas id="salesTrendChart"></canvas>
                 </div>
               </div>
-            </div>
-
-            <!-- COLUMN 3: CLIENT PERFORMANCE - TOP & LOWEST PERFORMING CLIENTS (Col 4) -->
-            <div class="lg:col-span-4 flex flex-col gap-4">
-
-              <!-- TOP PERFORMING CLIENT CARD (GREEN / EMERALD) -->
-              <div class="flex-1 p-4 bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl shadow-sm relative overflow-hidden transition flex flex-col justify-between">
-                <div>
-                  <div class="flex items-center justify-between pb-2 border-b border-slate-800">
-                    <h4 class="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                      <i data-lucide="award" class="w-4 h-4"></i>
-                      <span>Top Performing Client</span>
-                    </h4>
-                    <button type="button" onclick="Dashboard.showTopClientsModal()" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition flex items-center gap-1">
-                      <span>View All</span>
-                      <i data-lucide="arrow-right" class="w-2.5 h-2.5"></i>
-                    </button>
-                  </div>
-
-                  <!-- Client Card Content -->
-                  <div class="pt-2.5 flex items-center gap-3">
-                    <!-- Gold Medal Badge #1 with ribbon style -->
-                    <div class="relative w-9 h-9 shrink-0 flex items-center justify-center">
-                      <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-300 text-slate-950 font-extrabold text-xs flex items-center justify-center shadow-md shadow-amber-500/20 border-2 border-yellow-200">
-                        1
-                      </div>
-                      <div class="absolute -bottom-1 flex gap-0.5">
-                        <span class="w-1.5 h-2 bg-red-600 rounded-b-xs rotate-[-15deg]"></span>
-                        <span class="w-1.5 h-2 bg-red-600 rounded-b-xs rotate-[15deg]"></span>
-                      </div>
-                    </div>
-
-                    <!-- Client Info -->
-                    <div class="space-y-0.5 flex-1 min-w-0">
-                      <h5 id="top-client-name" class="font-bold text-white text-xs sm:text-sm truncate">M/s. Loading...</h5>
-                      <div class="flex items-baseline gap-1.5 flex-wrap">
-                        <span id="top-client-amount" class="text-base font-extrabold text-white font-mono">₹ 0</span>
-                        <span id="top-client-share" class="text-[11px] text-slate-400 font-medium">(0.00% of Total Sales)</span>
-                      </div>
-                    </div>
-
-                    <!-- Action Call Button -->
-                    <div id="top-client-call-box" class="shrink-0">
-                      <button id="top-client-call-btn" onclick="Dashboard.callTopMerchant()" class="p-1.5 bg-emerald-500/10 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 rounded-xl transition shadow-sm" title="Call Top Merchant">
-                        <i data-lucide="phone" class="w-3.5 h-3.5"></i>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Rising green bars graphic in background corner -->
-                <div class="absolute bottom-1 right-3 flex items-end gap-1 opacity-10 pointer-events-none text-emerald-400">
-                  <span class="w-1 h-2 bg-emerald-400 rounded-t"></span>
-                  <span class="w-1 h-4 bg-emerald-400 rounded-t"></span>
-                  <span class="w-1 h-6 bg-emerald-400 rounded-t"></span>
-                  <span class="w-1 h-8 bg-emerald-400 rounded-t"></span>
-                </div>
-              </div>
-
-              <!-- LOWEST PERFORMING CLIENT CARD (RED / ROSE) -->
-              <div class="flex-1 p-4 bg-slate-900 border border-slate-800 hover:border-rose-500/40 rounded-2xl shadow-sm relative overflow-hidden transition flex flex-col justify-between">
-                <div>
-                  <div class="flex items-center justify-between pb-2 border-b border-slate-800">
-                    <h4 class="text-xs font-bold text-rose-400 flex items-center gap-1.5">
-                      <i data-lucide="alert-triangle" class="w-4 h-4"></i>
-                      <span>Lowest Performing Client</span>
-                    </h4>
-                    <button type="button" onclick="Dashboard.showLowestClientsModal()" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition flex items-center gap-1">
-                      <span>View All</span>
-                      <i data-lucide="arrow-right" class="w-2.5 h-2.5"></i>
-                    </button>
-                  </div>
-
-                  <!-- Client Card Content -->
-                  <div class="pt-2.5 flex items-center gap-3">
-                    <!-- Silver/Gray Medal Badge #1 with ribbon style -->
-                    <div class="relative w-9 h-9 shrink-0 flex items-center justify-center">
-                      <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-slate-400 to-slate-200 text-slate-900 font-extrabold text-xs flex items-center justify-center shadow-md shadow-slate-500/20 border-2 border-slate-300">
-                        1
-                      </div>
-                      <div class="absolute -bottom-1 flex gap-0.5">
-                        <span class="w-1.5 h-2 bg-red-600 rounded-b-xs rotate-[-15deg]"></span>
-                        <span class="w-1.5 h-2 bg-red-600 rounded-b-xs rotate-[15deg]"></span>
-                      </div>
-                    </div>
-
-                    <!-- Client Info -->
-                    <div class="space-y-0.5 flex-1 min-w-0">
-                      <h5 id="lowest-client-name" class="font-bold text-white text-xs sm:text-sm truncate">M/s. Loading...</h5>
-                      <div class="flex items-baseline gap-1.5 flex-wrap">
-                        <span id="lowest-client-amount" class="text-base font-extrabold text-rose-400 font-mono">₹ 0</span>
-                        <span id="lowest-client-share" class="text-[11px] text-slate-400 font-medium">(0.00% of Total Sales)</span>
-                      </div>
-                    </div>
-
-                    <!-- Action Retention Call Button -->
-                    <div id="lowest-client-call-box" class="shrink-0">
-                      <button id="lowest-client-call-btn" onclick="Dashboard.callLowestMerchant()" class="p-1.5 bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/30 rounded-xl transition shadow-sm" title="Direct Retention Call">
-                        <i data-lucide="phone-outgoing" class="w-3.5 h-3.5"></i>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Downward trend graphic in background corner -->
-                <div class="absolute bottom-1 right-3 flex items-end gap-1 opacity-10 pointer-events-none text-rose-400">
-                  <span class="w-1 h-7 bg-rose-400 rounded-t"></span>
-                  <span class="w-1 h-5 bg-rose-400 rounded-t"></span>
-                  <span class="w-1 h-3 bg-rose-400 rounded-t"></span>
-                  <span class="w-1 h-1.5 bg-rose-400 rounded-t"></span>
-                </div>
-              </div>
-
             </div>
 
           </div>
@@ -2090,17 +2060,17 @@
   </div>
 
   <!-- =========================================================================
-       5. APPLICATION JAVASCRIPT MODULES (v34 All 8 Services in Donut Contribution)
+       5. APPLICATION JAVASCRIPT MODULES (v35 Side-by-Side Top & Lowest Clients Tables)
        ========================================================================= -->
-  <script src="js/config.js?v=34"></script>
-  <script src="js/api.js?v=34"></script>
-  <script src="js/auth.js?v=34"></script>
-  <script src="js/dashboard.js?v=34"></script>
-  <script src="js/services.js?v=34"></script>
-  <script src="js/calling.js?v=34"></script>
-  <script src="js/reports.js?v=34"></script>
-  <script src="js/admin.js?v=34"></script>
-  <script src="js/app.js?v=34"></script>
+  <script src="js/config.js?v=35"></script>
+  <script src="js/api.js?v=35"></script>
+  <script src="js/auth.js?v=35"></script>
+  <script src="js/dashboard.js?v=35"></script>
+  <script src="js/services.js?v=35"></script>
+  <script src="js/calling.js?v=35"></script>
+  <script src="js/reports.js?v=35"></script>
+  <script src="js/admin.js?v=35"></script>
+  <script src="js/app.js?v=35"></script>
 
   <!-- PWA Service Worker Registration (Runs over HTTP/HTTPS) -->
   <script>

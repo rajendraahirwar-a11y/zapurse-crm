@@ -784,7 +784,11 @@ const Dashboard = {
 
     this.lowestClientsList = lowest;
 
-    // Render the Single Top Merchant Card
+    // 3. Render Top & Lowest Performing Clients Tables (Side-by-side)
+    this.renderTopClientsTable(highest.slice(0, 5), periodTotalSales);
+    this.renderLowestClientsTable(lowest.slice(0, 5), periodTotalSales);
+
+    // Render single merchant references for insights and quick action
     const top = highest[0] || { clientName: 'M/s. Sunrise Enterprises', volume: 45750, clientId: '' };
     this.cachedTopMerchant = top;
     const topShare = periodTotalSales > 0 ? ((top.volume / periodTotalSales) * 100).toFixed(2) : '16.04';
@@ -797,7 +801,6 @@ const Dashboard = {
     if (topAmtEl) topAmtEl.textContent = this.formatRupee(top.volume);
     if (topShareEl) topShareEl.textContent = `(${topShare}% of Total Sales)`;
 
-    // Render the Single Lowest Merchant Card
     const low = lowest[0] || { clientName: 'M/s. ABC Traders', volume: 0, clientId: '' };
     this.cachedLowestMerchant = low;
     const lowShare = periodTotalSales > 0 && low.volume > 0 ? ((low.volume / periodTotalSales) * 100).toFixed(2) : '0.00';
@@ -809,6 +812,101 @@ const Dashboard = {
     if (lowNameEl) lowNameEl.textContent = low.clientName;
     if (lowAmtEl) lowAmtEl.textContent = this.formatRupee(low.volume);
     if (lowShareEl) lowShareEl.textContent = `(${lowShare}% of Total Sales)`;
+  },
+
+  renderTopClientsTable(topList, periodTotalSales) {
+    const tbody = document.getElementById('dash-top-clients-tbody');
+    if (!tbody) return;
+
+    if (!topList || topList.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5" class="text-center py-6 text-slate-500 font-medium">No top clients found.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = topList.map((c, idx) => {
+      const share = periodTotalSales > 0 ? ((c.volume / periodTotalSales) * 100).toFixed(1) : '0.0';
+      
+      let badgeHtml = '';
+      if (idx === 0) {
+        badgeHtml = `
+          <div class="inline-flex items-center justify-center relative">
+            <span class="w-6 h-6 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-300 text-slate-950 font-extrabold text-[11px] flex items-center justify-center shadow-sm border border-yellow-200">1</span>
+            <span class="absolute -bottom-1 w-2.5 h-1.5 bg-red-600 rounded-b-xs"></span>
+          </div>`;
+      } else if (idx === 1) {
+        badgeHtml = `
+          <div class="inline-flex items-center justify-center relative">
+            <span class="w-6 h-6 rounded-full bg-gradient-to-tr from-slate-400 to-slate-200 text-slate-900 font-extrabold text-[11px] flex items-center justify-center shadow-sm border border-slate-300">2</span>
+            <span class="absolute -bottom-1 w-2.5 h-1.5 bg-blue-600 rounded-b-xs"></span>
+          </div>`;
+      } else if (idx === 2) {
+        badgeHtml = `
+          <div class="inline-flex items-center justify-center relative">
+            <span class="w-6 h-6 rounded-full bg-gradient-to-tr from-amber-700 to-amber-500 text-white font-extrabold text-[11px] flex items-center justify-center shadow-sm border border-amber-600">3</span>
+            <span class="absolute -bottom-1 w-2.5 h-1.5 bg-red-600 rounded-b-xs"></span>
+          </div>`;
+      } else {
+        badgeHtml = `<span class="font-bold text-slate-400 text-xs">${idx + 1}</span>`;
+      }
+
+      return `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-2.5 px-3 text-center">${badgeHtml}</td>
+          <td class="py-2.5 px-3">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-white text-xs cursor-pointer hover:text-brand-400 transition truncate max-w-[170px]" onclick="Calling.openCallModalById('${c.clientId}')" title="${c.clientName}">${c.clientName}</span>
+              ${c.mobile ? `<button onclick="Calling.openCallModalById('${c.clientId}')" class="text-emerald-400 hover:text-emerald-300 p-0.5 rounded transition" title="Call ${c.mobile}"><i data-lucide="phone" class="w-3 h-3"></i></button>` : ''}
+            </div>
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono text-white text-xs font-semibold">
+            ${this.formatRupee(c.volume)}
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono text-emerald-400 text-xs font-semibold">
+            ${share}%
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-300 text-xs font-medium">
+            ${this.formatCount(c.txnCount)}
+          </td>
+        </tr>
+      `;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
+  },
+
+  renderLowestClientsTable(lowList, periodTotalSales) {
+    const tbody = document.getElementById('dash-lowest-clients-tbody');
+    if (!tbody) return;
+
+    if (!lowList || lowList.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5" class="text-center py-6 text-slate-500 font-medium">No lowest clients found.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = lowList.map((c, idx) => {
+      const share = periodTotalSales > 0 && c.volume > 0 ? ((c.volume / periodTotalSales) * 100).toFixed(1) : '0.0';
+      return `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-2.5 px-3 text-center font-bold text-slate-400 text-xs">${idx + 1}</td>
+          <td class="py-2.5 px-3">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-white text-xs cursor-pointer hover:text-rose-400 transition truncate max-w-[170px]" onclick="Calling.openCallModalById('${c.clientId}')" title="${c.clientName}">${c.clientName}</span>
+              ${c.mobile ? `<button onclick="Calling.openCallModalById('${c.clientId}')" class="text-rose-400 hover:text-rose-300 p-0.5 rounded transition" title="Call ${c.mobile}"><i data-lucide="phone-outgoing" class="w-3 h-3"></i></button>` : ''}
+            </div>
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono text-white text-xs font-semibold">
+            ${this.formatRupee(c.volume)}
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono text-rose-400 text-xs font-semibold">
+            ${share}%
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-300 text-xs font-medium">
+            ${this.formatCount(c.txnCount)}
+          </td>
+        </tr>
+      `;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
+  },
   },
 
   callTopMerchant() {
