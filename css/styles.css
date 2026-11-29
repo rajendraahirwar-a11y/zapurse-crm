@@ -472,6 +472,30 @@ html.light table tbody td.text-brand-400 {
   font-weight: 700 !important;
 }
 
+/* Table Footer (Crisp, High Contrast in Light Mode) */
+html.light table tfoot,
+html.light table tfoot tr {
+  background-color: #f8fafc !important;
+  border-top: 2px solid #cbd5e1 !important;
+}
+
+html.light table tfoot tr td {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  font-weight: 800 !important;
+  border-top: 2px solid #cbd5e1 !important;
+}
+
+html.light #sales-summary-foot-vol {
+  color: #1d4ed8 !important; /* Bold Royal Blue */
+  font-weight: 800 !important;
+}
+
+html.light #sales-summary-foot-txns {
+  color: #047857 !important; /* Bold Emerald Green */
+  font-weight: 800 !important;
+}
+
 /* Call Buttons in Tables & Cards */
 html.light table button,
 html.light #service-top-merchants button,

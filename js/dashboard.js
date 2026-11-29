@@ -804,9 +804,9 @@ const Dashboard = {
 
     this.lowestClientsList = lowest;
 
-    // 3. Render Top & Lowest Performing Clients Tables (Side-by-side) - Top 3 matching snapshot
-    this.renderTopClientsTable(highest.slice(0, 3), periodTotalSales);
-    this.renderLowestClientsTable(lowest.slice(0, 3), periodTotalSales);
+    // 3. Render Top & Lowest Performing Clients Tables (Side-by-side) - Top 5 for 2-column layout
+    this.renderTopClientsTable(highest.slice(0, 5), periodTotalSales);
+    this.renderLowestClientsTable(lowest.slice(0, 5), periodTotalSales);
 
     // Render single merchant references for insights and quick action
     const top = highest[0] || { clientName: 'M/s. Sunrise Enterprises', volume: 45750, clientId: '' };
