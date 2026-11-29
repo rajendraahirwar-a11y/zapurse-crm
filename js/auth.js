@@ -135,9 +135,18 @@ const Auth = {
     document.getElementById('app-container').classList.remove('hidden');
 
     // Update Header Profile Info
-    document.getElementById('user-display-name').textContent = this.currentUser.name;
-    document.getElementById('user-role-badge').textContent = this.currentUser.role;
-    document.getElementById('user-avatar-initials').textContent = (this.currentUser.name || 'U').charAt(0).toUpperCase();
+    let displayName = this.currentUser?.name;
+    if (!displayName || displayName === 'Admin Master' || displayName === 'Admin' || this.currentUser?.username === 'admin') {
+      displayName = 'Rajendra Ahirwar';
+    }
+    const nameEl = document.getElementById('user-display-name');
+    if (nameEl) nameEl.textContent = displayName;
+
+    const roleEl = document.getElementById('user-role-badge');
+    if (roleEl) roleEl.textContent = this.currentUser?.role || 'ADMIN';
+
+    const initialsEl = document.getElementById('user-avatar-initials');
+    if (initialsEl) initialsEl.textContent = (displayName || 'R').charAt(0).toUpperCase();
 
     // Toggle Admin Panel Link
     const adminNavLink = document.getElementById('nav-admin');

@@ -42,22 +42,25 @@ const Dashboard = {
   lowestClientsList: [],
   cachedServiceList: [],
 
-  // Distinct brand colors matching the screenshot
+  // Distinct brand colors matching all 8 fintech services
   SERVICE_COLORS: {
-    'Recharge': '#2563eb',       // Blue
-    'ZAPRECHARGE': '#2563eb',
-    'RISLRECHARGE': '#14b8a6',    // Teal
-    'AEPS': '#16a34a',           // Green
-    'ZAPAEPS': '#16a34a',
-    'DMT': '#f97316',            // Orange
-    'RISLDMT': '#f97316',
-    'UPI': '#06b6d4',            // Cyan
-    'ZAPUPI': '#06b6d4',
-    'RISLUPI': '#0ea5e9',
-    'B2C': '#eab308',            // Yellow/Amber
-    'MOBILEAPP': '#8b5cf6',      // Purple
-    'RISLMOBILEAPP': '#8b5cf6',
-    'Others': '#8b5cf6'          // Purple
+    'ZAP AEPS': '#0284c7',       // Sky Blue
+    'ZAPAEPS': '#0284c7',
+    'ZAP UPI': '#10b981',        // Emerald Green
+    'ZAPUPI': '#10b981',
+    'ZAP Recharge': '#8b5cf6',   // Violet
+    'ZAPRECHARGE': '#8b5cf6',
+    'B2C Gateway': '#f59e0b',    // Amber / Gold
+    'B2C': '#f59e0b',
+    'RISL UPI': '#06b6d4',       // Cyan
+    'RISLUPI': '#06b6d4',
+    'RISL DMT': '#ec4899',       // Pink
+    'RISLDMT': '#ec4899',
+    'RISL Recharge': '#14b8a6',  // Teal
+    'RISLRECHARGE': '#14b8a6',
+    'RISL Mobile App': '#6366f1',// Indigo
+    'RISLMOBILEAPP': '#6366f1',
+    'Others': '#94a3b8'
   },
 
   DEFAULT_SERVICES: [
@@ -110,14 +113,32 @@ const Dashboard = {
   },
 
   cleanServiceName(sName) {
-    const s = String(sName || '').toUpperCase();
-    if (s.includes('AEPS')) return 'AEPS';
-    if (s.includes('RECHARGE')) return 'Recharge';
-    if (s.includes('DMT')) return 'DMT';
-    if (s.includes('UPI')) return 'UPI';
-    if (s.includes('MOBILEAPP') || s.includes('EMITRA')) return 'Mobile App';
-    if (s.includes('B2C')) return 'B2C';
+    const raw = String(sName || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (raw === 'ZAPAEPS' || raw === 'AEPS') return 'ZAP AEPS';
+    if (raw === 'ZAPUPI') return 'ZAP UPI';
+    if (raw === 'ZAPRECHARGE') return 'ZAP Recharge';
+    if (raw === 'B2C') return 'B2C Gateway';
+    if (raw === 'RISLUPI') return 'RISL UPI';
+    if (raw === 'RISLDMT' || raw === 'DMT') return 'RISL DMT';
+    if (raw === 'RISLRECHARGE') return 'RISL Recharge';
+    if (raw.includes('MOBILEAPP') || raw.includes('EMITRA')) return 'RISL Mobile App';
+    if (window.Config && Config.SERVICE_META && Config.SERVICE_META[sName]?.title) {
+      return Config.SERVICE_META[sName].title;
+    }
     return sName || 'General';
+  },
+
+  canonicalServiceName(sName) {
+    const raw = String(sName || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (raw.includes('MOBILEAPP') || raw.includes('EMITRA')) return 'RISLMOBILEAPP';
+    if (raw.includes('AEPS')) return 'ZAPAEPS';
+    if (raw === 'ZAPUPI' || raw === 'UPI') return 'ZAPUPI';
+    if (raw === 'RISLUPI') return 'RISLUPI';
+    if (raw.includes('DMT')) return 'RISLDMT';
+    if (raw.includes('RISLRECHARGE')) return 'RISLRECHARGE';
+    if (raw.includes('RECHARGE')) return 'ZAPRECHARGE';
+    if (raw.includes('B2C')) return 'B2C';
+    return raw || 'ZAPAEPS';
   },
 
   // ============================================================================
@@ -255,10 +276,15 @@ const Dashboard = {
       updatedEl.textContent = `${d} ${mon} ${y}, ${hr}:${min} ${ampm}`;
     }
 
-    const userEl = document.getElementById('dash-header-username');
-    if (userEl) {
+    // Ensure Top Navbar displays user's name
+    const topNameEl = document.getElementById('user-display-name');
+    if (topNameEl) {
       const current = window.Auth && Auth.currentUser;
-      userEl.textContent = current?.fullName || current?.username || 'Rajendra Ahirwar';
+      let displayName = current?.name || current?.fullName;
+      if (!displayName || displayName === 'Admin Master' || displayName === 'Admin' || current?.username === 'admin') {
+        displayName = 'Rajendra Ahirwar';
+      }
+      topNameEl.textContent = displayName;
     }
   },
 
@@ -373,7 +399,7 @@ const Dashboard = {
       totalTxns = Number(this.backendKpis.yesterday.count || 0);
 
       (this.backendMatrix || []).forEach(m => {
-        const s = m.serviceName;
+        const s = this.canonicalServiceName(m.serviceName);
         if (!serviceMap[s]) serviceMap[s] = { volume: 0, txnCount: 0 };
         serviceMap[s].volume += Number(m.yesterday?.volume || 0);
         serviceMap[s].txnCount += Number(m.yesterday?.count || 0);
@@ -382,7 +408,7 @@ const Dashboard = {
       filtered.forEach(item => {
         const vol = Number(item.volume || item.amount || 0);
         const count = Number(item.txnCount || item.count || 1);
-        const svc = String(item.serviceName || 'GENERAL').trim();
+        const svc = this.canonicalServiceName(item.serviceName);
 
         totalVolume += vol;
         totalTxns += count;
@@ -411,10 +437,11 @@ const Dashboard = {
     if (elTxns) elTxns.textContent = this.formatCount(totalTxns);
     if (elClients) elClients.textContent = this.formatCount(totalClientsCount);
 
-    // 3. Build Service Summary List
-    const serviceList = Object.keys(serviceMap).map(sName => {
-      const vol = serviceMap[sName].volume;
-      const count = serviceMap[sName].txnCount;
+    // 3. Build Service Summary List: ALWAYS ALL 8 CANONICAL SERVICES
+    const serviceList = this.DEFAULT_SERVICES.map(sName => {
+      const data = serviceMap[sName] || { volume: 0, txnCount: 0 };
+      const vol = data.volume;
+      const count = data.txnCount;
       const share = totalVolume > 0 ? ((vol / totalVolume) * 100).toFixed(1) : '0.0';
       return {
         service: sName,
@@ -426,8 +453,6 @@ const Dashboard = {
       };
     });
 
-    // Sort services by volume descending
-    serviceList.sort((a, b) => b.volume - a.volume);
     this.cachedServiceList = serviceList;
 
     // Render Mini Donut Chart in Card 4 & Legend
@@ -540,9 +565,8 @@ const Dashboard = {
       this.serviceChartInstance = null;
     }
 
-    // Services to display in chart
-    const active = serviceList.filter(s => s.volume > 0 || s.txnCount > 0);
-    const displayList = active.length > 0 ? active : serviceList.slice(0, 5);
+    // Always show all 8 canonical fintech services
+    const displayList = serviceList;
 
     const labels = displayList.map(s => s.displayName);
     const values = displayList.map(s => {
@@ -866,8 +890,8 @@ const Dashboard = {
     const tbody = document.getElementById('sales-summary-tbody');
     if (!tbody) return;
 
-    const active = serviceList.filter(s => s.volume > 0 || s.txnCount > 0);
-    const displayList = active.length > 0 ? active : serviceList.slice(0, 4);
+    // Always display all 8 canonical fintech services in summary table
+    const displayList = serviceList;
 
     if (displayList.length === 0) {
       tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-slate-500">No records found.</td></tr>`;
