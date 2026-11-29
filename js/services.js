@@ -128,9 +128,9 @@ const Services = {
 
       // Auto-adjust yesterday if recent sales exist but calendar yesterday doesn't match
       if (this.allServiceSales.length > 0) {
-        const hasYesterday = this.allServiceSales.some(d => (d.date || '').startsWith(this.systemYesterdayDate));
+        const hasYesterday = this.allServiceSales.some(d => Config.toIsoDate(d.isoDate || d.date).startsWith(this.systemYesterdayDate));
         if (!hasYesterday) {
-          const dates = [...new Set(this.allServiceSales.map(d => (d.date || '').substring(0, 10)).filter(Boolean))].sort().reverse();
+          const dates = [...new Set(this.allServiceSales.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
           if (dates.length > 0) {
             this.systemYesterdayDate = dates[0];
           }
@@ -232,7 +232,7 @@ const Services = {
 
     // Filter items
     this.filteredServiceSales = this.allServiceSales.filter(item => {
-      const itemDate = (item.date || '').substring(0, 10);
+      const itemDate = Config.toIsoDate(item.isoDate || item.date);
 
       // Date Range Filter
       if (this.activeDateFilter === 'yesterday') {

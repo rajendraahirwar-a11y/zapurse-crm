@@ -64,10 +64,10 @@ const Dashboard = {
 
       // Auto-fallback: If yesterday date has no rows in allSalesData, use latest recorded date
       if (this.allSalesData.length > 0) {
-        const hasYesterday = this.allSalesData.some(d => (d.date || '').startsWith(this.systemYesterdayDate));
+        const hasYesterday = this.allSalesData.some(d => Config.toIsoDate(d.isoDate || d.date).startsWith(this.systemYesterdayDate));
         if (!hasYesterday) {
           // Sort dates descending to find latest closed date
-          const dates = [...new Set(this.allSalesData.map(d => (d.date || '').substring(0, 10)).filter(Boolean))].sort().reverse();
+          const dates = [...new Set(this.allSalesData.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
           if (dates.length > 0) {
             this.systemYesterdayDate = dates[0];
           }
@@ -327,7 +327,7 @@ const Dashboard = {
     const d7Str = `${d7.getFullYear()}-${pad(d7.getMonth() + 1)}-${pad(d7.getDate())}`;
 
     this.filteredSalesData = this.allSalesData.filter(item => {
-      const itemDate = (item.date || '').substring(0, 10);
+      const itemDate = Config.toIsoDate(item.isoDate || item.date);
 
       // 1. Date Filter
       if (this.activeDateFilter === 'yesterday') {

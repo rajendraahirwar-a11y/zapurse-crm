@@ -153,7 +153,9 @@ function normalizeB2CRows(rows) {
     }
 
     const recDate =
-      dateIdx !== -1 && r[dateIdx] ? String(r[dateIdx]).trim() : "";
+      dateIdx !== -1 && r[dateIdx]
+        ? formatTransactionDate(r[dateIdx])
+        : formatTransactionDate(new Date());
     const recNum =
       recNumIdx !== -1 && r[recNumIdx] ? String(r[recNumIdx]).trim() : "";
     const custName =
@@ -413,11 +415,12 @@ function filterEmitraMobileAppSuccessRows(rows) {
 
   // Normalize header names to standard CRM canonical names
   const normalizedHeaderRow = rows[0].map((hdr) => normalizeMasterHeader(hdr));
+  const dateColIdx = normalizedHeaderRow.findIndex((hdr) => hdr === "TransactionDateTime");
 
   const result = [normalizedHeaderRow];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
-    const statusVal = r[txnStatusIdx] ? String(r[txnStatusIdx]).trim().toLowerCase() : "";
+    const statusVal = txnStatusIdx !== -1 && r[txnStatusIdx] ? String(r[txnStatusIdx]).trim().toLowerCase() : "";
     if (
       statusVal === "success" ||
       statusVal === "successful" ||
@@ -425,6 +428,9 @@ function filterEmitraMobileAppSuccessRows(rows) {
       statusVal === "completed" ||
       statusVal === "done"
     ) {
+      if (dateColIdx !== -1 && r[dateColIdx]) {
+        r[dateColIdx] = formatTransactionDate(r[dateColIdx]);
+      }
       result.push(r);
     }
   }
@@ -693,12 +699,18 @@ function updateAllServicesInMasterSheet(customFromDate, customToDate) {
           if (val === "" || val === null || val === undefined) return;
 
           const currentVal = newRow[targetColIdx];
+          const formattedVal = (canonH === "TransactionDateTime") ? formatTransactionDate(val) : val;
+
           if (currentVal === "") {
-            newRow[targetColIdx] = val;
+            newRow[targetColIdx] = formattedVal;
           } else {
             // Intelligent resolution for combined duplicate columns:
-            // 1. Status: Always prioritize explicit "Success", "Failed", "Pending" over numeric/batch codes (like "1" or "0")
-            if (canonH === "TransactionStatus") {
+            // 1. TransactionDateTime: Strictly format as "25 - Nov - 2026"
+            if (canonH === "TransactionDateTime") {
+              newRow[targetColIdx] = formattedVal;
+            }
+            // 2. Status: Always prioritize explicit "Success", "Failed", "Pending" over numeric/batch codes (like "1" or "0")
+            else if (canonH === "TransactionStatus") {
               const valLower = String(val).trim().toLowerCase();
               if (
                 valLower === "success" ||
@@ -710,17 +722,11 @@ function updateAllServicesInMasterSheet(customFromDate, customToDate) {
                 newRow[targetColIdx] = val;
               }
             }
-            // 2. Amount & Commission: Always prioritize non-zero financial values
+            // 3. Amount & Commission: Always prioritize non-zero financial values
             else if (canonH === "Amount" || canonH === "CommissionAmount") {
               const numVal = Number(val) || 0;
               const curNum = Number(currentVal) || 0;
               if (curNum === 0 && numVal > 0) {
-                newRow[targetColIdx] = val;
-              }
-            }
-            // 3. TransactionDateTime: Prioritize full datetime string with time over date-only
-            else if (canonH === "TransactionDateTime") {
-              if (String(val).includes(":") && !String(currentVal).includes(":")) {
                 newRow[targetColIdx] = val;
               }
             }
@@ -839,7 +845,8 @@ function parseSheetRows(sheet, defaultServiceName) {
         ? String(r[svcIdx]).trim()
         : defaultServiceName;
     const dateRaw = dateIdx !== -1 ? r[dateIdx] : "";
-    const dStr = normalizeDateString(dateRaw);
+    const isoDateStr = normalizeDateString(dateRaw);
+    const displayDate = formatTransactionDate(dateRaw);
 
     // Strict parsing of count and volume
     let txnCount = cntIdx !== -1 ? Number(r[cntIdx]) || 1 : 1;
@@ -896,8 +903,9 @@ function parseSheetRows(sheet, defaultServiceName) {
     }
 
     rows.push({
-      txnId: `${sName}_${dStr}_${clientId}_${i}`,
-      date: dStr,
+      txnId: `${sName}_${isoDateStr}_${clientId}_${i}`,
+      date: displayDate,
+      isoDate: isoDateStr,
       clientId: clientId,
       clientName: clientName,
       mobile: mobile,
@@ -1355,6 +1363,88 @@ function fastFormatDate(d) {
   return String(d);
 }
 
+/**
+ * Formats any date input into the strict user requested format: "25 - Nov - 2026"
+ */
+function formatTransactionDate(dateVal) {
+  if (!dateVal) {
+    const now = new Date();
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const d = String(now.getDate()).padStart(2, "0");
+    const m = months[now.getMonth()];
+    const y = now.getFullYear();
+    return `${d} - ${m} - ${y}`;
+  }
+
+  // If already a Date object
+  if (Object.prototype.toString.call(dateVal) === "[object Date]" && !isNaN(dateVal.getTime())) {
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const d = String(dateVal.getDate()).padStart(2, "0");
+    const m = months[dateVal.getMonth()];
+    const y = dateVal.getFullYear();
+    return `${d} - ${m} - ${y}`;
+  }
+
+  const str = String(dateVal).trim();
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthMap = {
+    jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+    jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
+  };
+
+  // 1. Check if already formatted as DD - Mon - YYYY
+  const mExact = str.match(/^(\d{1,2})\s*-\s*([A-Za-z]{3})\s*-\s*(\d{4})/);
+  if (mExact) {
+    const d = mExact[1].padStart(2, "0");
+    const mon = mExact[2].charAt(0).toUpperCase() + mExact[2].slice(1, 3).toLowerCase();
+    const y = mExact[3];
+    return `${d} - ${mon} - ${y}`;
+  }
+
+  // 2. Check DD-MM-YYYY or DD/MM/YYYY (with optional time)
+  const mDmy = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (mDmy) {
+    const d = mDmy[1].padStart(2, "0");
+    const mIdx = parseInt(mDmy[2], 10) - 1;
+    const y = mDmy[3];
+    if (mIdx >= 0 && mIdx < 12) {
+      return `${d} - ${months[mIdx]} - ${y}`;
+    }
+  }
+
+  // 3. Check YYYY-MM-DD or YYYY/MM/DD (with optional time)
+  const mYmd = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (mYmd) {
+    const y = mYmd[1];
+    const mIdx = parseInt(mYmd[2], 10) - 1;
+    const d = mYmd[3].padStart(2, "0");
+    if (mIdx >= 0 && mIdx < 12) {
+      return `${d} - ${months[mIdx]} - ${y}`;
+    }
+  }
+
+  // 4. Check alpha formats like DD-Mon-YYYY, DD Mon YYYY, etc.
+  const mAlpha = str.match(/^(\d{1,2})\s*[-/\s]\s*([A-Za-z]{3,9})\s*[-/\s]\s*(\d{4})/);
+  if (mAlpha) {
+    const d = mAlpha[1].padStart(2, "0");
+    const monKey = mAlpha[2].substring(0, 3).toLowerCase();
+    const mIdx = monthMap[monKey] !== undefined ? monthMap[monKey] : 0;
+    const y = mAlpha[3];
+    return `${d} - ${months[mIdx]} - ${y}`;
+  }
+
+  // Fallback to Date parser
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime())) {
+    const d = String(parsed.getDate()).padStart(2, "0");
+    const m = months[parsed.getMonth()];
+    const y = parsed.getFullYear();
+    return `${d} - ${m} - ${y}`;
+  }
+
+  return str;
+}
+
 function normalizeDateString(dateVal) {
   if (!dateVal)
     return Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd");
@@ -1466,7 +1556,7 @@ function getInitialDataHandler(params) {
   // Fast Loop over parsed Sales Data
   for (let i = 0; i < allSales.length; i++) {
     const s = allSales[i];
-    const dStr = s.date;
+    const dStr = s.isoDate || normalizeDateString(s.date);
     let year = 0;
     let month = -1;
 
@@ -1654,8 +1744,9 @@ function getServiceDataHandler(serviceName, fromDate, toDate) {
       }
     }
 
-    if (fromNorm && s.date < fromNorm) continue;
-    if (toNorm && s.date > toNorm) continue;
+    const sDateIso = s.isoDate || normalizeDateString(s.date);
+    if (fromNorm && sDateIso < fromNorm) continue;
+    if (toNorm && sDateIso > toNorm) continue;
 
     totalVolume += s.volume;
     totalTxnCount += s.txnCount;
@@ -1910,7 +2001,7 @@ function getClientsHandler(params) {
       };
     }
     const m = clientSalesMap[cId];
-    const dStr = s.date;
+    const dStr = s.isoDate || normalizeDateString(s.date);
     const vol = Number(s.volume) || 0;
     const cnt = Number(s.txnCount) || 1;
 

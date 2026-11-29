@@ -197,5 +197,45 @@ const Config = {
     else if (s.includes('DMT')) themeClass = 'srv-badge-dmt';
 
     return `<span class="service-pill-badge ${themeClass}">${serviceName || 'General'}</span>`;
+  },
+
+  /**
+   * Converts any date string (including "25 - Nov - 2026", "25/11/2026", etc.) to YYYY-MM-DD
+   */
+  toIsoDate(dStr) {
+    if (!dStr) return '';
+    const str = String(dStr).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.substring(0, 10);
+    const m = str.match(/^(\d{1,2})\s*-\s*([A-Za-z]{3})\s*-\s*(\d{4})/);
+    if (m) {
+      const months = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+      const d = m[1].padStart(2, '0');
+      const mon = months[m[2].toLowerCase()] || '01';
+      const y = m[3];
+      return `${y}-${mon}-${d}`;
+    }
+    const mDmy = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (mDmy) {
+      const d = mDmy[1].padStart(2, '0');
+      const mon = mDmy[2].padStart(2, '0');
+      const y = mDmy[3];
+      return `${y}-${mon}-${d}`;
+    }
+    return str.substring(0, 10);
+  },
+
+  /**
+   * Formats any date into "25 - Nov - 2026"
+   */
+  formatDisplayDate(dStr) {
+    if (!dStr) return '';
+    const iso = this.toIsoDate(dStr);
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return dStr;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const y = m[1];
+    const mon = months[parseInt(m[2], 10) - 1] || 'Nov';
+    const d = m[3];
+    return `${d} - ${mon} - ${y}`;
   }
 };
