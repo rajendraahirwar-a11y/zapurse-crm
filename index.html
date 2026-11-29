@@ -308,225 +308,383 @@
         <!-- =====================================================================
              VIEW 1: ALL-IN-ONE HOME DASHBOARD
              ===================================================================== -->
-        <section id="view-dashboard" class="space-y-6">
+        <section id="view-dashboard" class="space-y-5">
           
-          <!-- 1. EXECUTIVE HEADER & GLOBAL DATE FILTER TOOLBAR -->
-          <div class="p-5 sm:p-6 bg-gradient-to-r from-slate-900 via-slate-900/95 to-slate-900/80 border border-slate-800 rounded-2xl shadow-lg space-y-4">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
-              <div class="space-y-1">
-                <div class="flex items-center gap-2.5 flex-wrap">
-                  <div class="w-10 h-10 rounded-xl bg-brand-600/20 border border-brand-500/30 flex items-center justify-center text-brand-400 shadow-sm">
-                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
-                  </div>
-                  <div>
-                    <h2 class="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-                      <span>Sales Overview Dashboard</span>
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-400 border border-brand-500/20 uppercase tracking-wide">Live Operations</span>
-                    </h2>
-                    <p class="text-xs text-slate-400">Executive sales intelligence, service-wise analytics & merchant performance overview.</p>
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex items-center gap-2.5 flex-wrap">
-                <!-- Active Period Pill -->
-                <span id="dash-active-period-badge" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-500/10 text-brand-400 border border-brand-500/25 flex items-center gap-1.5 shadow-sm">
-                  <i data-lucide="calendar" class="w-3.5 h-3.5 text-brand-400"></i>
-                  <span id="dash-period-label">Yesterday: Loading...</span>
-                </span>
-
-                <!-- Follow-ups quick action -->
-                <button onclick="App.navigate('calling'); Calling.applyQuickFilter('today');" class="px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
-                  <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
-                  <span>Follow-ups: <strong id="header-followups-count">0</strong></span>
-                </button>
-
-                <!-- Reload Stats button -->
-                <button id="btn-reload-dashboard" onclick="Dashboard.load(true)" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl text-xs font-medium flex items-center gap-1.5 transition">
-                  <i id="icon-reload-dashboard" data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                  <span class="hidden sm:inline">Refresh</span>
-                </button>
-              </div>
+          <!-- 1. DASHBOARD HEADER (TITLE + LAST UPDATED + USER INDICATOR) -->
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-0.5">
+            <div>
+              <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
+                <span>Sales Dashboard</span>
+              </h1>
+              <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Get complete sales overview at a glance</p>
             </div>
-
-            <!-- GLOBAL DATE FILTER TOOLBAR (UPDATES ALL CARDS, TABLES, CHARTS) -->
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                  <i data-lucide="filter" class="w-3.5 h-3.5 text-brand-400"></i>
-                  <span>Filter by Date:</span>
+            
+            <div class="flex items-center gap-3 flex-wrap">
+              <!-- Last Updated Live Indicator with Green Checkmark -->
+              <div class="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs shadow-sm">
+                <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-400"></i>
+                <div class="text-[11px] leading-tight">
+                  <span class="text-slate-400">Last Updated:</span>
+                  <span id="dash-last-updated-text" class="text-white font-semibold ml-1">Live Now</span>
+                </div>
+                <span class="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center ml-1">
+                  <i data-lucide="check" class="w-2.5 h-2.5 stroke-[3]"></i>
                 </span>
-                <div class="inline-flex p-0.5 bg-slate-950/80 rounded-xl border border-slate-800 text-xs">
-                  <button type="button" onclick="Dashboard.setDateFilter('yesterday')" id="dash-pill-yesterday" class="dash-pill-btn active px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-sm transition">
-                    Yesterday (Default)
-                  </button>
-                  <button type="button" onclick="Dashboard.setDateFilter('today')" id="dash-pill-today" class="dash-pill-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition">
-                    Today
-                  </button>
-                  <button type="button" onclick="Dashboard.setDateFilter('7days')" id="dash-pill-7days" class="dash-pill-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition">
-                    Last 7 Days
-                  </button>
-                  <button type="button" onclick="Dashboard.setDateFilter('30days')" id="dash-pill-30days" class="dash-pill-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition">
-                    Last 30 Days
-                  </button>
-                  <button type="button" onclick="Dashboard.setDateFilter('all')" id="dash-pill-all" class="dash-pill-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition">
-                    All Recorded
-                  </button>
-                </div>
               </div>
 
-              <!-- CUSTOM DATE RANGE (FROM & TO) -->
-              <div class="flex flex-wrap items-center gap-2 text-xs">
-                <div class="flex items-center gap-1.5 bg-slate-950/80 px-2.5 py-1 rounded-xl border border-slate-800">
-                  <span class="text-slate-400 text-[11px] font-medium">From:</span>
-                  <input type="date" id="dash-date-from" class="bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none">
+              <!-- Active User Profile Pill -->
+              <div class="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs shadow-sm">
+                <div class="w-6 h-6 rounded-full bg-brand-600/30 border border-brand-500/40 text-brand-300 flex items-center justify-center font-bold text-[11px]">
+                  <i data-lucide="user" class="w-3.5 h-3.5"></i>
                 </div>
-                <div class="flex items-center gap-1.5 bg-slate-950/80 px-2.5 py-1 rounded-xl border border-slate-800">
-                  <span class="text-slate-400 text-[11px] font-medium">To:</span>
-                  <input type="date" id="dash-date-to" class="bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none">
-                </div>
-                <button type="button" onclick="Dashboard.applyCustomDateFilter()" class="px-3.5 py-1.5 bg-brand-600 hover:bg-brand-500 text-white rounded-xl font-semibold shadow-sm transition flex items-center gap-1">
-                  <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                  <span>Apply</span>
-                </button>
-                <button type="button" onclick="Dashboard.resetDateFilter()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl transition" title="Reset to Yesterday">
-                  Reset
-                </button>
+                <span id="dash-header-username" class="font-bold text-white text-xs">Rajendra Ahirwar</span>
               </div>
+
+              <!-- Refresh Button -->
+              <button id="btn-reload-dashboard" onclick="Dashboard.load(true)" class="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white rounded-xl text-xs transition" title="Refresh Dashboard Data">
+                <i id="icon-reload-dashboard" data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              </button>
             </div>
           </div>
 
-          <!-- 2. SALES SUMMARY HERO KPI CARDS (DYNAMICALLY RECALCULATED) -->
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <!-- 2. FILTER TOOLBAR (YESTERDAY, CUSTOM DATE RANGE, GET DATA, CLIENT PERFORMANCE PERIOD) -->
+          <div class="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+            <!-- Left Side: Date Filter Controls -->
+            <div class="flex flex-wrap items-center gap-2.5">
+              <!-- Yesterday Button (Active by default) -->
+              <button type="button" onclick="Dashboard.setDateFilter('yesterday')" id="dash-pill-yesterday"
+                class="dash-pill-btn active px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 text-white shadow-md shadow-brand-900/30 hover:bg-brand-500 transition flex items-center gap-1.5">
+                <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+                <span>Yesterday</span>
+              </button>
+
+              <!-- Custom Date Range Button -->
+              <button type="button" onclick="Dashboard.toggleCustomInputs()" id="dash-pill-custom-toggle"
+                class="dash-pill-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700 transition flex items-center gap-1.5">
+                <i data-lucide="calendar-range" class="w-3.5 h-3.5"></i>
+                <span>Custom Date Range</span>
+              </button>
+
+              <!-- From Date Input -->
+              <div class="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 shadow-inner">
+                <input type="date" id="dash-date-from" class="bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none font-mono">
+              </div>
+
+              <span class="text-xs text-slate-400 font-semibold px-0.5">To</span>
+
+              <!-- To Date Input -->
+              <div class="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 shadow-inner">
+                <input type="date" id="dash-date-to" class="bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none font-mono">
+              </div>
+
+              <!-- Get Data Button -->
+              <button type="button" onclick="Dashboard.applyCustomDateFilter()" id="dash-btn-get-data"
+                class="px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold rounded-xl shadow-md shadow-brand-900/30 transition flex items-center gap-1.5">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>Get Data</span>
+              </button>
+            </div>
+
+            <!-- Right Side: Client Performance Period with (i) icon -->
+            <div class="flex items-center gap-2 self-start xl:self-auto">
+              <div class="flex items-center gap-1 text-xs text-slate-400 font-medium">
+                <span>Client Performance Period</span>
+                <span class="cursor-pointer" title="Configures evaluation timeframe for Top & Lowest Performing Clients">
+                  <i data-lucide="info" class="w-3.5 h-3.5 text-slate-400 hover:text-brand-400"></i>
+                </span>
+              </div>
+              <select id="dash-client-perf-period" onchange="Dashboard.changeClientPerfPeriod(this.value)"
+                class="px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs font-semibold focus:ring-1 focus:ring-brand-500 outline-none cursor-pointer">
+                <option value="3" selected>Last 3 Days</option>
+                <option value="4">Last 4 Days</option>
+                <option value="5">Last 5 Days</option>
+                <option value="15">Last 15 Days</option>
+                <option value="30">Last 30 Days</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 3. ROW 1: 4 SALES OVERVIEW CARDS (TOTAL SALES, TXNS, CLIENTS, SERVICE CONTRIBUTION) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
             <!-- Card 1: TOTAL SALES -->
-            <div class="p-4 sm:p-5 bg-slate-900 border border-slate-800/90 rounded-2xl relative overflow-hidden group hover:border-brand-500/40 transition shadow-sm">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Sales</span>
-                <div class="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center justify-center">
-                  <i data-lucide="indian-rupee" class="w-4 h-4"></i>
+            <div class="p-5 bg-slate-900 border border-slate-800 rounded-2xl relative overflow-hidden shadow-sm group hover:border-blue-500/40 transition">
+              <div class="flex items-start justify-between">
+                <div class="space-y-1">
+                  <span class="text-xs font-bold text-slate-400">Total Sales</span>
+                  <h3 id="dash-hero-volume" class="text-2xl sm:text-3xl font-extrabold text-white font-mono tracking-tight">₹ 0</h3>
+                  <p class="text-[11px] font-semibold text-emerald-400 flex items-center gap-1 pt-1">
+                    <i data-lucide="trending-up" class="w-3 h-3"></i>
+                    <span id="dash-hero-volume-trend">↑ +12.5% vs previous day</span>
+                  </p>
+                </div>
+                <div class="w-12 h-12 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30 flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
+                  ₹
                 </div>
               </div>
-              <div class="mt-2.5">
-                <h3 id="dash-hero-volume" class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-white font-mono tracking-tight">₹0</h3>
-                <p class="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
-                  <span class="inline-block w-1.5 h-1.5 rounded-full bg-blue-400"></span>
-                  <span id="dash-hero-volume-sub">Selected Period Volume</span>
-                </p>
+              <!-- Decorative mini-bars in bottom right corner -->
+              <div class="absolute -bottom-1 right-3 flex items-end gap-1 opacity-20 pointer-events-none">
+                <span class="w-1.5 h-4 bg-blue-400 rounded-t"></span>
+                <span class="w-1.5 h-7 bg-blue-400 rounded-t"></span>
+                <span class="w-1.5 h-5 bg-blue-400 rounded-t"></span>
+                <span class="w-1.5 h-10 bg-blue-400 rounded-t"></span>
+                <span class="w-1.5 h-8 bg-blue-400 rounded-t"></span>
               </div>
             </div>
 
             <!-- Card 2: TOTAL TRANSACTIONS -->
-            <div class="p-4 sm:p-5 bg-slate-900 border border-slate-800/90 rounded-2xl relative overflow-hidden group hover:border-emerald-500/40 transition shadow-sm">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Transactions</span>
-                <div class="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
-                  <i data-lucide="receipt" class="w-4 h-4"></i>
+            <div class="p-5 bg-slate-900 border border-slate-800 rounded-2xl relative overflow-hidden shadow-sm group hover:border-emerald-500/40 transition">
+              <div class="flex items-start justify-between">
+                <div class="space-y-1">
+                  <span class="text-xs font-bold text-slate-400">Total Transactions</span>
+                  <h3 id="dash-hero-txns" class="text-2xl sm:text-3xl font-extrabold text-white font-mono tracking-tight">0</h3>
+                  <p class="text-[11px] font-semibold text-emerald-400 flex items-center gap-1 pt-1">
+                    <i data-lucide="trending-up" class="w-3 h-3"></i>
+                    <span id="dash-hero-txns-trend">↑ +8.7% vs previous day</span>
+                  </p>
+                </div>
+                <div class="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shadow-sm shrink-0">
+                  <i data-lucide="shopping-cart" class="w-5 h-5"></i>
                 </div>
               </div>
-              <div class="mt-2.5">
-                <h3 id="dash-hero-txns" class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-emerald-400 font-mono tracking-tight">0</h3>
-                <p class="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
-                  <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                  <span>Confirmed Txns</span>
-                </p>
+              <!-- Decorative mini-bars in bottom right corner -->
+              <div class="absolute -bottom-1 right-3 flex items-end gap-1 opacity-20 pointer-events-none">
+                <span class="w-1.5 h-5 bg-emerald-400 rounded-t"></span>
+                <span class="w-1.5 h-9 bg-emerald-400 rounded-t"></span>
+                <span class="w-1.5 h-6 bg-emerald-400 rounded-t"></span>
+                <span class="w-1.5 h-11 bg-emerald-400 rounded-t"></span>
               </div>
             </div>
 
-            <!-- Card 3: ACTIVE TRANSACTING MERCHANTS -->
-            <div class="p-4 sm:p-5 bg-slate-900 border border-slate-800/90 rounded-2xl relative overflow-hidden group hover:border-indigo-500/40 transition shadow-sm">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Merchants</span>
-                <div class="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 flex items-center justify-center">
-                  <i data-lucide="users" class="w-4 h-4"></i>
+            <!-- Card 3: TOTAL CLIENTS -->
+            <div class="p-5 bg-slate-900 border border-slate-800 rounded-2xl relative overflow-hidden shadow-sm group hover:border-amber-500/40 transition">
+              <div class="flex items-start justify-between">
+                <div class="space-y-1">
+                  <span class="text-xs font-bold text-slate-400">Total Clients</span>
+                  <h3 id="dash-hero-merchants" class="text-2xl sm:text-3xl font-extrabold text-white font-mono tracking-tight">0</h3>
+                  <p class="text-[11px] font-semibold text-emerald-400 flex items-center gap-1 pt-1">
+                    <i data-lucide="trending-up" class="w-3 h-3"></i>
+                    <span id="dash-hero-clients-trend">↑ +5.6% vs previous day</span>
+                  </p>
+                </div>
+                <div class="w-12 h-12 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shadow-sm shrink-0">
+                  <i data-lucide="users" class="w-5 h-5"></i>
                 </div>
               </div>
-              <div class="mt-2.5">
-                <h3 id="dash-hero-merchants" class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-indigo-400 font-mono tracking-tight">0</h3>
-                <p class="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
-                  <span class="inline-block w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
-                  <span>Transacting Kiosks</span>
-                </p>
+              <!-- Decorative user silhouettes -->
+              <div class="absolute -bottom-2 right-4 flex items-end gap-1 opacity-15 pointer-events-none text-amber-400">
+                <i data-lucide="users" class="w-10 h-10"></i>
               </div>
             </div>
 
-            <!-- Card 4: AVERAGE TICKET VALUE -->
-            <div class="p-4 sm:p-5 bg-slate-900 border border-slate-800/90 rounded-2xl relative overflow-hidden group hover:border-amber-500/40 transition shadow-sm">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Avg Ticket Size</span>
-                <div class="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center">
-                  <i data-lucide="trending-up" class="w-4 h-4"></i>
+            <!-- Card 4: SERVICE CONTRIBUTION (DONUT CHART + DYNAMIC LEGEND) -->
+            <div class="p-5 bg-slate-900 border border-slate-800 rounded-2xl shadow-sm relative overflow-hidden group hover:border-purple-500/40 transition flex flex-col justify-between">
+              <div class="flex items-center justify-between pb-1">
+                <span class="text-xs font-bold text-slate-400">Service Contribution</span>
+                <div class="w-8 h-8 rounded-full bg-purple-500/15 text-purple-400 border border-purple-500/30 flex items-center justify-center shrink-0">
+                  <i data-lucide="pie-chart" class="w-4 h-4"></i>
                 </div>
               </div>
-              <div class="mt-2.5">
-                <h3 id="dash-hero-avg" class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-amber-400 font-mono tracking-tight">₹0</h3>
-                <p class="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
-                  <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-                  <span>Per Transaction Avg</span>
-                </p>
+              <div class="flex items-center gap-3 pt-1">
+                <!-- Mini Donut Canvas -->
+                <div class="relative w-[70px] h-[70px] shrink-0 flex items-center justify-center">
+                  <canvas id="miniServiceContributionChart"></canvas>
+                </div>
+                <!-- Dynamic Legend -->
+                <div id="service-contribution-legend" class="flex-1 space-y-1 text-xs">
+                  <div class="flex items-center justify-between text-slate-300">
+                    <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-blue-500"></span>Loading...</span>
+                    <span class="font-bold text-white font-mono">-</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- 3. SERVICE-WISE SALES ANALYSIS: TABLE + COMPARISON CHART (SIDE-BY-SIDE) -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- 4. ROW 2: SERVICE-WISE SALES ANALYSIS (LEFT) + TOP & LOWEST CLIENTS (RIGHT) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
-            <!-- LEFT: SERVICE-WISE PERFORMANCE SUMMARY TABLE (7 Cols) -->
-            <div class="lg:col-span-7 p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-4 shadow-sm flex flex-col justify-between">
+            <!-- LEFT: SERVICE-WISE SALES ANALYSIS BAR CHART (Col 8) -->
+            <div class="lg:col-span-8 p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-4 shadow-sm flex flex-col justify-between">
               <div>
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                  <div>
-                    <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                      <i data-lucide="layers" class="w-4 h-4 text-brand-400"></i>
-                      <span>Service-wise Sales Summary</span>
-                    </h3>
-                    <p class="text-xs text-slate-400 mt-0.5">Live breakdown across services for selected period with volume, count, ticket size & share.</p>
+                  <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="bar-chart-2" class="w-4 h-4 text-blue-400"></i>
+                    <span>Service-wise Sales Analysis</span>
+                  </h3>
+
+                  <!-- Metric Switcher Pills: Sales Amount, Transactions, Contribution % -->
+                  <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 self-start sm:self-auto">
+                    <button id="chart-metric-vol" onclick="Dashboard.switchChartMetric('volume')" class="px-3 py-1 text-xs rounded-lg bg-brand-600 text-white font-semibold transition">
+                      Sales Amount
+                    </button>
+                    <button id="chart-metric-txns" onclick="Dashboard.switchChartMetric('txns')" class="px-3 py-1 text-xs rounded-lg text-slate-400 hover:text-white font-medium transition">
+                      Transactions
+                    </button>
+                    <button id="chart-metric-share" onclick="Dashboard.switchChartMetric('share')" class="px-3 py-1 text-xs rounded-lg text-slate-400 hover:text-white font-medium transition">
+                      Contribution %
+                    </button>
                   </div>
-                  <span id="service-summary-period-chip" class="px-2.5 py-0.5 text-[11px] font-semibold bg-brand-500/10 text-brand-400 border border-brand-500/20 rounded-full shrink-0">
-                    Yesterday (Default)
-                  </span>
                 </div>
 
-                <!-- Table -->
-                <div class="overflow-x-auto rounded-xl border border-slate-800 mt-3">
+                <!-- Bar Chart Canvas -->
+                <div class="relative w-full h-[270px] sm:h-[290px] pt-2">
+                  <canvas id="serviceSalesChart"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT: STACKED TOP & LOWEST PERFORMING CLIENT CARDS (Col 4) -->
+            <div class="lg:col-span-4 flex flex-col gap-5">
+
+              <!-- TOP PERFORMING CLIENT CARD (GREEN / EMERALD) -->
+              <div class="flex-1 p-5 bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl shadow-sm relative overflow-hidden transition flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                    <h4 class="text-xs sm:text-sm font-bold text-emerald-400 flex items-center gap-1.5">
+                      <i data-lucide="award" class="w-4 h-4"></i>
+                      <span>Top Performing Client</span>
+                    </h4>
+                    <button type="button" onclick="Dashboard.showTopClientsModal()" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition flex items-center gap-1">
+                      <span>View All</span>
+                      <i data-lucide="arrow-right" class="w-3 h-3"></i>
+                    </button>
+                  </div>
+
+                  <!-- Client Card Content -->
+                  <div class="pt-3 flex items-center gap-3.5">
+                    <!-- Gold Medal Badge #1 with ribbon style -->
+                    <div class="relative w-11 h-11 shrink-0 flex items-center justify-center">
+                      <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-300 text-slate-950 font-extrabold text-base flex items-center justify-center shadow-md shadow-amber-500/20 border-2 border-yellow-200">
+                        1
+                      </div>
+                      <div class="absolute -bottom-1 flex gap-0.5">
+                        <span class="w-2 h-2.5 bg-red-600 rounded-b-xs rotate-[-15deg]"></span>
+                        <span class="w-2 h-2.5 bg-red-600 rounded-b-xs rotate-[15deg]"></span>
+                      </div>
+                    </div>
+
+                    <!-- Client Info -->
+                    <div class="space-y-0.5 flex-1 truncate">
+                      <h5 id="top-client-name" class="font-bold text-white text-sm sm:text-base truncate">M/s. Loading...</h5>
+                      <div class="flex items-baseline gap-2">
+                        <span id="top-client-amount" class="text-lg font-extrabold text-white font-mono">₹ 0</span>
+                        <span id="top-client-share" class="text-xs text-slate-400 font-medium">(0.00% of Total Sales)</span>
+                      </div>
+                    </div>
+
+                    <!-- Action Call Button -->
+                    <div id="top-client-call-box" class="shrink-0">
+                      <button id="top-client-call-btn" onclick="Dashboard.callTopMerchant()" class="p-2 bg-emerald-500/10 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 rounded-xl transition shadow-sm" title="Call Top Merchant">
+                        <i data-lucide="phone" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Rising green bars graphic in background corner -->
+                <div class="absolute bottom-2 right-4 flex items-end gap-1 opacity-15 pointer-events-none text-emerald-400">
+                  <span class="w-1.5 h-3 bg-emerald-400 rounded-t"></span>
+                  <span class="w-1.5 h-5 bg-emerald-400 rounded-t"></span>
+                  <span class="w-1.5 h-8 bg-emerald-400 rounded-t"></span>
+                  <span class="w-1.5 h-11 bg-emerald-400 rounded-t"></span>
+                </div>
+              </div>
+
+              <!-- LOWEST PERFORMING CLIENT CARD (RED / ROSE) -->
+              <div class="flex-1 p-5 bg-slate-900 border border-slate-800 hover:border-rose-500/40 rounded-2xl shadow-sm relative overflow-hidden transition flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                    <h4 class="text-xs sm:text-sm font-bold text-rose-400 flex items-center gap-1.5">
+                      <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                      <span>Lowest Performing Client</span>
+                    </h4>
+                    <button type="button" onclick="Dashboard.showLowestClientsModal()" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition flex items-center gap-1">
+                      <span>View All</span>
+                      <i data-lucide="arrow-right" class="w-3 h-3"></i>
+                    </button>
+                  </div>
+
+                  <!-- Client Card Content -->
+                  <div class="pt-3 flex items-center gap-3.5">
+                    <!-- Silver/Gray Medal Badge #1 with ribbon style -->
+                    <div class="relative w-11 h-11 shrink-0 flex items-center justify-center">
+                      <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-slate-400 to-slate-200 text-slate-900 font-extrabold text-base flex items-center justify-center shadow-md shadow-slate-500/20 border-2 border-slate-300">
+                        1
+                      </div>
+                      <div class="absolute -bottom-1 flex gap-0.5">
+                        <span class="w-2 h-2.5 bg-red-600 rounded-b-xs rotate-[-15deg]"></span>
+                        <span class="w-2 h-2.5 bg-red-600 rounded-b-xs rotate-[15deg]"></span>
+                      </div>
+                    </div>
+
+                    <!-- Client Info -->
+                    <div class="space-y-0.5 flex-1 truncate">
+                      <h5 id="lowest-client-name" class="font-bold text-white text-sm sm:text-base truncate">M/s. Loading...</h5>
+                      <div class="flex items-baseline gap-2">
+                        <span id="lowest-client-amount" class="text-lg font-extrabold text-rose-400 font-mono">₹ 0</span>
+                        <span id="lowest-client-share" class="text-xs text-slate-400 font-medium">(0.00% of Total Sales)</span>
+                      </div>
+                    </div>
+
+                    <!-- Action Retention Call Button -->
+                    <div id="lowest-client-call-box" class="shrink-0">
+                      <button id="lowest-client-call-btn" onclick="Dashboard.callLowestMerchant()" class="p-2 bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/30 rounded-xl transition shadow-sm" title="Direct Retention Call">
+                        <i data-lucide="phone-outgoing" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Downward trend graphic in background corner -->
+                <div class="absolute bottom-2 right-4 flex items-end gap-1 opacity-15 pointer-events-none text-rose-400">
+                  <span class="w-1.5 h-10 bg-rose-400 rounded-t"></span>
+                  <span class="w-1.5 h-7 bg-rose-400 rounded-t"></span>
+                  <span class="w-1.5 h-4 bg-rose-400 rounded-t"></span>
+                  <span class="w-1.5 h-2 bg-rose-400 rounded-t"></span>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- 5. ROW 3: SALES SUMMARY TABLE (LEFT) + SALES TREND CHART (MIDDLE) + QUICK INSIGHTS (RIGHT) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+            <!-- COLUMN 1: SALES SUMMARY TABLE (Col 4) -->
+            <div class="lg:col-span-4 p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3.5 shadow-sm flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                  <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i data-lucide="list" class="w-4 h-4 text-brand-400"></i>
+                    <span>Sales Summary</span>
+                  </h3>
+                  <button type="button" onclick="App.openServicesPicker()" class="text-xs font-semibold text-brand-400 hover:text-brand-300 flex items-center gap-1 transition">
+                    <span>Service-wise Details</span>
+                    <i data-lucide="chevron-right" class="w-3 h-3"></i>
+                  </button>
+                </div>
+
+                <div class="overflow-x-auto rounded-xl border border-slate-800 mt-2.5">
                   <table class="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr class="bg-slate-800/80 text-slate-300 border-b border-slate-700/80 uppercase tracking-wider text-[11px] font-semibold">
-                        <th class="py-3 px-3.5">Service</th>
-                        <th class="py-3 px-3.5 text-right">Sales Amount (₹)</th>
-                        <th class="py-3 px-3.5 text-right">Txns</th>
-                        <th class="py-3 px-3.5 text-right">Avg Ticket</th>
-                        <th class="py-3 px-3.5 text-center">Contribution</th>
-                        <th class="py-3 px-3.5 text-right">Action</th>
+                      <tr class="bg-slate-800/80 text-slate-300 border-b border-slate-700/80 font-semibold text-[11px]">
+                        <th class="py-2.5 px-3">Service</th>
+                        <th class="py-2.5 px-3 text-right">Sales Amount</th>
+                        <th class="py-2.5 px-3 text-right">Transactions</th>
+                        <th class="py-2.5 px-3 text-right">Share %</th>
                       </tr>
                     </thead>
-                    <tbody id="services-matrix-tbody" class="divide-y divide-slate-800/60 font-medium">
+                    <tbody id="sales-summary-tbody" class="divide-y divide-slate-800/60 font-medium">
                       <tr>
-                        <td colspan="6" class="text-center py-6 text-slate-400">
-                          <i data-lucide="loader-2" class="w-4 h-4 animate-spin inline mr-2 text-brand-400"></i>Loading service sales summary...
-                        </td>
+                        <td colspan="4" class="text-center py-6 text-slate-400">Loading summary...</td>
                       </tr>
                     </tbody>
-                    <tfoot class="bg-slate-800/90 border-t-2 border-brand-500 text-white font-bold text-xs sm:text-sm">
-                      <tr id="services-matrix-tfoot-row">
-                        <td class="py-3.5 px-3.5 flex items-center gap-2">
-                          <i data-lucide="calculator" class="w-4 h-4 text-brand-400"></i>
-                          <span>TOTAL</span>
-                        </td>
-                        <td class="py-3.5 px-3.5 text-right">
-                          <div id="matrix-foot-total-vol" class="text-blue-400 font-bold">₹0</div>
-                        </td>
-                        <td class="py-3.5 px-3.5 text-right">
-                          <div id="matrix-foot-total-txns" class="text-emerald-400 font-bold">0</div>
-                        </td>
-                        <td class="py-3.5 px-3.5 text-right">
-                          <div id="matrix-foot-avg-ticket" class="text-amber-400 font-bold">₹0</div>
-                        </td>
-                        <td class="py-3.5 px-3.5 text-center">
-                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/20 text-brand-300 border border-brand-500/30">100%</span>
-                        </td>
-                        <td class="py-3.5 px-3.5 text-right text-slate-400 text-xs font-normal">
-                          All Services
-                        </td>
+                    <tfoot class="bg-slate-800/90 border-t-2 border-brand-500 text-white font-bold text-xs">
+                      <tr id="sales-summary-tfoot">
+                        <td class="py-2.5 px-3">Total</td>
+                        <td id="sales-summary-foot-vol" class="py-2.5 px-3 text-right text-blue-400 font-bold">₹ 0</td>
+                        <td id="sales-summary-foot-txns" class="py-2.5 px-3 text-right text-emerald-400 font-bold">0</td>
+                        <td class="py-2.5 px-3 text-right text-brand-300 font-bold">100%</td>
                       </tr>
                     </tfoot>
                   </table>
@@ -534,159 +692,122 @@
               </div>
             </div>
 
-            <!-- RIGHT: SERVICE-WISE SALES ANALYSIS CHART (5 Cols) -->
-            <div class="lg:col-span-5 p-5 bg-slate-900 border border-slate-800 rounded-2xl flex flex-col justify-between space-y-4 shadow-sm">
+            <!-- COLUMN 2: SALES TREND LINE CHART (Col 5) -->
+            <div class="lg:col-span-5 p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3.5 shadow-sm flex flex-col justify-between">
               <div>
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
-                  <div>
-                    <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                      <i data-lucide="pie-chart" class="w-4 h-4 text-emerald-400"></i>
-                      <span>Service Comparison Analysis</span>
-                    </h3>
-                    <p class="text-xs text-slate-400 mt-0.5">Compare volume, transactions & market share across services.</p>
-                  </div>
-
-                  <!-- Chart Metric Toggles -->
-                  <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
-                    <button id="chart-metric-vol" onclick="Dashboard.switchChartMetric('volume')" class="px-2 py-1 text-xs rounded-lg bg-brand-600 text-white font-semibold transition" title="Sales Volume in Rupees">
-                      Volume (₹)
-                    </button>
-                    <button id="chart-metric-txns" onclick="Dashboard.switchChartMetric('txns')" class="px-2 py-1 text-xs rounded-lg text-slate-400 hover:text-white font-medium transition" title="Transaction Count">
-                      Txns
-                    </button>
-                    <button id="chart-metric-share" onclick="Dashboard.switchChartMetric('share')" class="px-2 py-1 text-xs rounded-lg text-slate-400 hover:text-white font-medium transition" title="Percentage Contribution">
-                      Share %
-                    </button>
-                  </div>
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                  <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i data-lucide="trending-up" class="w-4 h-4 text-blue-400"></i>
+                    <span>Sales Trend</span>
+                  </h3>
+                  <!-- Trend Period Dropdown -->
+                  <select id="sales-trend-period" onchange="Dashboard.changeSalesTrendPeriod(this.value)"
+                    class="px-2.5 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs font-semibold text-white outline-none cursor-pointer">
+                    <option value="7" selected>Last 7 Days</option>
+                    <option value="15">Last 15 Days</option>
+                    <option value="30">Last 30 Days</option>
+                  </select>
                 </div>
 
-                <!-- Chart Type Switcher & Canvas -->
-                <div class="flex items-center justify-between pt-2">
-                  <span id="chart-top-service-indicator" class="text-xs font-semibold text-emerald-400 flex items-center gap-1">
-                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                    <span>Top Service: Loading...</span>
-                  </span>
-                  <div class="flex items-center gap-1">
-                    <button onclick="Dashboard.switchChartType('bar')" id="chart-type-bar" class="p-1 rounded-lg bg-brand-600/30 text-brand-300 border border-brand-500/30 text-xs transition" title="Bar Chart View">
-                      <i data-lucide="bar-chart-2" class="w-3.5 h-3.5"></i>
-                    </button>
-                    <button onclick="Dashboard.switchChartType('doughnut')" id="chart-type-doughnut" class="p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white border border-slate-700 text-xs transition" title="Donut Chart View">
-                      <i data-lucide="pie-chart" class="w-3.5 h-3.5"></i>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="relative w-full min-h-[260px] flex items-center justify-center pt-2">
-                  <canvas id="serviceSalesChart"></canvas>
+                <!-- Line Chart Canvas -->
+                <div class="relative w-full h-[210px] pt-1">
+                  <canvas id="salesTrendChart"></canvas>
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- 4. HIGH & LOW PERFORMING CLIENT ANALYSIS (CONFIGURABLE EVALUATION PERIOD) -->
-          <div class="p-5 sm:p-6 bg-slate-900 border border-slate-800 rounded-2xl space-y-5 shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+            <!-- COLUMN 3: QUICK INSIGHTS (Col 3) -->
+            <div class="lg:col-span-3 p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3.5 shadow-sm flex flex-col justify-between">
               <div>
-                <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                  <i data-lucide="award" class="w-4 h-4 text-amber-400"></i>
-                  <span>Merchant Sales Performance Intelligence</span>
-                </h3>
-                <p class="text-xs text-slate-400 mt-0.5">
-                  Automatic ranking of highest revenue generators vs lowest/inactive merchants who need retention calling.
-                </p>
-              </div>
-
-              <!-- Configured Evaluation Period Badge -->
-              <div class="flex items-center gap-2">
-                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1.5 shadow-sm">
-                  <i data-lucide="clock" class="w-3.5 h-3.5 text-brand-400"></i>
-                  <span>Evaluation Window: <strong id="perf-period-badge" class="text-brand-400">Last 3 Days</strong></span>
-                </span>
-                <button onclick="App.navigate('admin'); Admin.switchTab('settings');" class="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-lg text-xs border border-slate-700 transition" title="Change Evaluation Period in Admin Panel">
-                  <i data-lucide="settings" class="w-3.5 h-3.5"></i>
-                </button>
-              </div>
-            </div>
-
-            <!-- Side-by-Side: Highest vs Lowest Performing Clients -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-
-              <!-- LEFT: HIGHEST PERFORMING CLIENTS (GREEN / EMERALD) -->
-              <div class="p-4 sm:p-5 bg-slate-950/70 border border-emerald-500/20 rounded-2xl flex flex-col justify-between space-y-3">
-                <div>
-                  <div class="flex items-center justify-between mb-2">
-                    <h4 class="text-sm font-bold text-emerald-400 flex items-center gap-1.5">
-                      <i data-lucide="trending-up" class="w-4 h-4"></i>
-                      <span>Highest Performing Merchants</span>
-                    </h4>
-                    <span class="text-[10px] uppercase font-bold px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full">
-                      Top Revenue
-                    </span>
+                <div class="flex items-center gap-2 pb-3 border-b border-slate-800">
+                  <div class="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                    <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i>
                   </div>
-                  <p class="text-xs text-slate-400 mb-3">
-                    Merchants with highest sales volume during the configured evaluation period.
-                  </p>
+                  <h3 class="text-sm font-bold text-white">Quick Insights</h3>
+                </div>
 
-                  <div id="highest-clients-list" class="space-y-2.5">
-                    <div class="text-center py-6 text-slate-500 text-xs">Loading top performing merchants...</div>
+                <div id="quick-insights-list" class="space-y-3 pt-2 text-xs">
+                  <!-- Dynamic Insight 1 -->
+                  <div class="flex items-start gap-2.5 text-slate-300">
+                    <div class="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                      <i data-lucide="check" class="w-2.5 h-2.5 stroke-[3]"></i>
+                    </div>
+                    <p id="insight-top-service" class="leading-relaxed">Analyzing service contribution...</p>
+                  </div>
+
+                  <!-- Dynamic Insight 2 -->
+                  <div class="flex items-start gap-2.5 text-slate-300">
+                    <div class="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                      <i data-lucide="check" class="w-2.5 h-2.5 stroke-[3]"></i>
+                    </div>
+                    <p id="insight-top-client" class="leading-relaxed">Calculating top client performance...</p>
+                  </div>
+
+                  <!-- Dynamic Insight 3 -->
+                  <div class="flex items-start gap-2.5 text-slate-300">
+                    <div class="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                      <i data-lucide="check" class="w-2.5 h-2.5 stroke-[3]"></i>
+                    </div>
+                    <p id="insight-lowest-client" class="leading-relaxed">Scanning dormant / inactive accounts...</p>
                   </div>
                 </div>
               </div>
-
-              <!-- RIGHT: LOWEST PERFORMING CLIENTS (ROSE / RED ALERT) -->
-              <div class="p-4 sm:p-5 bg-slate-950/70 border border-rose-500/20 rounded-2xl flex flex-col justify-between space-y-3">
-                <div>
-                  <div class="flex items-center justify-between mb-2">
-                    <h4 class="text-sm font-bold text-rose-400 flex items-center gap-1.5">
-                      <i data-lucide="alert-triangle" class="w-4 h-4"></i>
-                      <span>Lowest Performing Merchants (Need Attention)</span>
-                    </h4>
-                    <span class="text-[10px] uppercase font-bold px-2 py-0.5 bg-rose-500/10 text-rose-400 border border-rose-500/20 rounded-full">
-                      Zero / Low Sales
-                    </span>
-                  </div>
-                  <p class="text-xs text-slate-400 mb-3">
-                    Merchants with zero (₹0) or lowest volume during the period requiring priority retention calls.
-                  </p>
-
-                  <div id="lowest-clients-list" class="space-y-2.5">
-                    <div class="text-center py-6 text-slate-500 text-xs">Loading lowest performing merchants...</div>
-                  </div>
-                </div>
-
-                <div class="pt-2 border-t border-slate-800">
-                  <button onclick="App.navigate('calling'); Calling.applyQuickFilter('15');" class="w-full py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5">
-                    <i data-lucide="phone-outgoing" class="w-3.5 h-3.5"></i>
-                    <span>Open Retention Calling Queue</span>
-                  </button>
-                </div>
-              </div>
             </div>
-          </div>
 
-          <!-- 5. IN-DEPTH TRANSACTION REPORTS & SHORTCUTS BANNER -->
-          <div class="p-4 sm:p-5 bg-slate-900/60 border border-slate-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="space-y-0.5">
-              <h4 class="text-xs font-bold text-white flex items-center gap-1.5">
-                <i data-lucide="file-text" class="w-4 h-4 text-brand-400"></i>
-                <span>Need In-Depth Transaction Records or Merchant Ledgers?</span>
-              </h4>
-              <p class="text-[11px] text-slate-400">Detailed transaction reports, merchant calling queues and admin controls are available in dedicated views:</p>
-            </div>
-            <div class="flex items-center gap-2 flex-wrap shrink-0">
-              <button onclick="App.navigate('reports')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl text-xs font-semibold border border-slate-700 transition flex items-center gap-1">
-                <i data-lucide="bar-chart-3" class="w-3.5 h-3.5 text-indigo-400"></i>
-                <span>Analytics & Reports</span>
-              </button>
-              <button onclick="App.openServicesPicker()" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1 shadow-sm">
-                <i data-lucide="layers" class="w-3.5 h-3.5"></i>
-                <span>Services Transactions</span>
-                <i data-lucide="arrow-right" class="w-3 h-3"></i>
-              </button>
-            </div>
           </div>
 
         </section>
+
+        <!-- =====================================================================
+             VIEW ALL MODALS: TOP CLIENTS & LOWEST CLIENTS
+             ===================================================================== -->
+        <!-- Top Clients Modal -->
+        <div id="modal-top-clients" class="fixed inset-0 z-50 hidden transition-opacity duration-300">
+          <div onclick="Dashboard.closeTopClientsModal()" class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"></div>
+          <div class="absolute inset-x-4 top-1/2 -translate-y-1/2 md:max-w-xl md:w-full md:mx-auto bg-slate-900 border border-slate-700/80 rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold">
+                  <i data-lucide="award" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-white text-base">Top Performing Clients</h3>
+                  <p class="text-xs text-slate-400">Merchants ranked by sales volume in the configured evaluation period</p>
+                </div>
+              </div>
+              <button onclick="Dashboard.closeTopClientsModal()" class="p-1.5 text-slate-400 hover:text-white rounded-xl bg-slate-800/80">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div id="modal-top-clients-list" class="space-y-2.5">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Lowest Clients Modal -->
+        <div id="modal-lowest-clients" class="fixed inset-0 z-50 hidden transition-opacity duration-300">
+          <div onclick="Dashboard.closeLowestClientsModal()" class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"></div>
+          <div class="absolute inset-x-4 top-1/2 -translate-y-1/2 md:max-w-xl md:w-full md:mx-auto bg-slate-900 border border-slate-700/80 rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-rose-400 font-bold">
+                  <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-white text-base">Lowest Performing Clients (Retention Queue)</h3>
+                  <p class="text-xs text-slate-400">Merchants with zero or lowest sales requiring immediate retention call</p>
+                </div>
+              </div>
+              <button onclick="Dashboard.closeLowestClientsModal()" class="p-1.5 text-slate-400 hover:text-white rounded-xl bg-slate-800/80">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div id="modal-lowest-clients-list" class="space-y-2.5">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </div>
 
 
         <!-- =====================================================================
@@ -1966,17 +2087,17 @@
   </div>
 
   <!-- =========================================================================
-       5. APPLICATION JAVASCRIPT MODULES (v29 Complete Sales Overview Dashboard)
+       5. APPLICATION JAVASCRIPT MODULES (v30 Executive Sales Dashboard Layout)
        ========================================================================= -->
-  <script src="js/config.js?v=29"></script>
-  <script src="js/api.js?v=29"></script>
-  <script src="js/auth.js?v=29"></script>
-  <script src="js/dashboard.js?v=29"></script>
-  <script src="js/services.js?v=29"></script>
-  <script src="js/calling.js?v=29"></script>
-  <script src="js/reports.js?v=29"></script>
-  <script src="js/admin.js?v=29"></script>
-  <script src="js/app.js?v=29"></script>
+  <script src="js/config.js?v=30"></script>
+  <script src="js/api.js?v=30"></script>
+  <script src="js/auth.js?v=30"></script>
+  <script src="js/dashboard.js?v=30"></script>
+  <script src="js/services.js?v=30"></script>
+  <script src="js/calling.js?v=30"></script>
+  <script src="js/reports.js?v=30"></script>
+  <script src="js/admin.js?v=30"></script>
+  <script src="js/app.js?v=30"></script>
 
   <!-- PWA Service Worker Registration (Runs over HTTP/HTTPS) -->
   <script>
