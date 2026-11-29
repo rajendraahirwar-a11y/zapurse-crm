@@ -193,8 +193,12 @@ function normalizeB2CRows(rows) {
 
 /**
  * Canonical master headers for clean, unified reporting across all services.
- * Eliminates duplicate/synonymous columns (e.g. ServiceType vs Service Name,
- * TransactionDate vs TransactionDateTime, TotalAmount vs Amount, etc.)
+ * Combines all duplicate columns as identified in user review:
+ * - TransactionDateTime + TransactionDate -> 'TransactionDateTime'
+ * - Amount + TotalAmount -> 'Amount'
+ * - CommissionAmount + AtishayCommission + AtishayIncome + AtishayShareAmt -> 'CommissionAmount'
+ * - RecordStatus + TransactionStatus -> 'TransactionStatus'
+ * - SysReferenceId + ReferanceTransctionID -> 'SysReferenceId'
  */
 const CANONICAL_MASTER_HEADERS = [
   "Service Name",
@@ -207,11 +211,9 @@ const CANONICAL_MASTER_HEADERS = [
   "ParentMobileNo",
   "Amount",
   "CommissionAmount",
-  "AtishayShareAmt",
   "RISLShareAmt",
-  "ReferenceTransactionID",
+  "SysReferenceId",
   "TransactionStatus",
-  "RecordStatus",
   "HierarchyStatus",
   "DiscountAmt",
   "State",
@@ -224,18 +226,14 @@ const CANONICAL_MASTER_HEADERS = [
  * Normalizes raw column headers from various APIs/services to canonical CRM headers.
  * Resolves duplicate and overlapping headings identified in user review:
  * - Service Name vs ServiceType -> 'Service Name'
- * - TransactionDateTime vs TransactionDate -> 'TransactionDateTime'
+ * - TransactionDateTime vs TransactionDate -> 'TransactionDateTime' (COMBINED)
  * - Client_MobileNo vs ParentMobileNo -> KEPT STRICTLY SEPARATE (Client vs Parent)
- * - Amount vs TotalAmount -> 'Amount'
- * - CommissionAmount vs AtishayCommission / AtishayIncome / AtishayShareAmt ->
- *     Retailer Commission -> 'CommissionAmount'
- *     Atishay Share / Commission -> 'AtishayShareAmt'
- *     RISL Share -> 'RISLShareAmt'
- * - SysReferenceId vs ReferanceTransctionID -> 'ReferenceTransactionID'
- * - Statuses:
- *     TransactionStatus -> 'TransactionStatus' (Core status for Success checks)
- *     RecordStatus -> 'RecordStatus'
- *     HierarchyStatus -> 'HierarchyStatus'
+ * - Amount vs TotalAmount -> 'Amount' (COMBINED)
+ * - CommissionAmount vs AtishayCommission vs AtishayIncome vs AtishayShareAmt -> 'CommissionAmount' (COMBINED)
+ * - RISL Share -> 'RISLShareAmt' (Govt share)
+ * - SysReferenceId vs ReferanceTransctionID -> 'SysReferenceId' (COMBINED)
+ * - RecordStatus vs TransactionStatus -> 'TransactionStatus' (COMBINED)
+ * - HierarchyStatus -> 'HierarchyStatus'
  */
 function normalizeMasterHeader(h) {
   if (!h) return "";
@@ -245,14 +243,15 @@ function normalizeMasterHeader(h) {
   if (clean === "servicename" || clean === "servicetype" || clean === "service") {
     return "Service Name";
   }
-  // 2. TransactionDateTime vs TransactionDate
+  // 2. TransactionDateTime vs TransactionDate (COMBINED)
   if (
     clean === "transactiondatetime" ||
     clean === "transactiondate" ||
     clean === "txndatetime" ||
     clean === "txndate" ||
     clean === "date" ||
-    clean === "rechargedate"
+    clean === "rechargedate" ||
+    clean === "transactiondatetimetransactiondate"
   ) {
     return "TransactionDateTime";
   }
@@ -272,31 +271,31 @@ function normalizeMasterHeader(h) {
   ) {
     return "Client_MobileNo";
   }
-  // 4. Amount vs TotalAmount
+  // 4. Amount vs TotalAmount (COMBINED)
   if (
     clean === "amount" ||
     clean === "totalamount" ||
     clean === "volume" ||
     clean === "volumeamount" ||
-    clean === "rechargeamount"
+    clean === "rechargeamount" ||
+    clean === "amounttotalamount"
   ) {
     return "Amount";
   }
-  // 5. Commission & Share fields
+  // 5. Commission & Shares (COMBINED: CommissionAmount, AtishayCommission, AtishayIncome, AtishayShareAmt)
   if (
     clean === "commissionamount" ||
-    clean === "commission" ||
-    clean === "retailercommission"
-  ) {
-    return "CommissionAmount";
-  }
-  if (
     clean === "atishaycommission" ||
     clean === "atishayincome" ||
     clean === "atishayshareamt" ||
-    clean === "atishayshare"
+    clean === "atishayshare" ||
+    clean === "commission" ||
+    clean === "retailercommission" ||
+    clean === "commissionamountatishaycommission" ||
+    clean === "atishaycommissionatishayshareamt" ||
+    clean === "atishayincomeatishayshareamt"
   ) {
-    return "AtishayShareAmt";
+    return "CommissionAmount";
   }
   if (
     clean === "rislshareamt" ||
@@ -305,23 +304,29 @@ function normalizeMasterHeader(h) {
   ) {
     return "RISLShareAmt";
   }
-  // 6. Reference IDs: SysReferenceId vs ReferanceTransctionID
+  // 6. Reference IDs: SysReferenceId vs ReferanceTransctionID (COMBINED)
   if (
     clean === "sysreferenceid" ||
     clean === "referancetransctionid" ||
     clean === "referencetransactionid" ||
     clean === "reftxnid" ||
     clean === "receiptid" ||
-    clean === "orderid"
+    clean === "orderid" ||
+    clean === "sysreferenceidreferancetransctionid"
   ) {
-    return "ReferenceTransactionID";
+    return "SysReferenceId";
   }
-  // 7. Status fields (TransactionStatus vs RecordStatus vs HierarchyStatus)
-  if (clean === "transactionstatus" || clean === "txnstatus") {
+  // 7. Status fields: RecordStatus vs TransactionStatus (COMBINED)
+  if (
+    clean === "transactionstatus" ||
+    clean === "recordstatus" ||
+    clean === "txnstatus" ||
+    clean === "rechargestatus" ||
+    clean === "paymentstatus" ||
+    clean === "status" ||
+    clean === "recordstatustransactionstatus"
+  ) {
     return "TransactionStatus";
-  }
-  if (clean === "recordstatus") {
-    return "RecordStatus";
   }
   if (clean === "hierarchystatus") {
     return "HierarchyStatus";
@@ -685,8 +690,46 @@ function updateAllServicesInMasterSheet(customFromDate, customToDate) {
         const targetColIdx = headerIndexMap[canonH];
         if (targetColIdx !== undefined && row[colIdx] !== undefined) {
           const val = row[colIdx];
-          if (newRow[targetColIdx] === "" || (val !== "" && val !== null && val !== undefined)) {
+          if (val === "" || val === null || val === undefined) return;
+
+          const currentVal = newRow[targetColIdx];
+          if (currentVal === "") {
             newRow[targetColIdx] = val;
+          } else {
+            // Intelligent resolution for combined duplicate columns:
+            // 1. Status: Always prioritize explicit "Success", "Failed", "Pending" over numeric/batch codes (like "1" or "0")
+            if (canonH === "TransactionStatus") {
+              const valLower = String(val).trim().toLowerCase();
+              if (
+                valLower === "success" ||
+                valLower === "failed" ||
+                valLower === "pending" ||
+                valLower === "successful" ||
+                valLower === "completed"
+              ) {
+                newRow[targetColIdx] = val;
+              }
+            }
+            // 2. Amount & Commission: Always prioritize non-zero financial values
+            else if (canonH === "Amount" || canonH === "CommissionAmount") {
+              const numVal = Number(val) || 0;
+              const curNum = Number(currentVal) || 0;
+              if (curNum === 0 && numVal > 0) {
+                newRow[targetColIdx] = val;
+              }
+            }
+            // 3. TransactionDateTime: Prioritize full datetime string with time over date-only
+            else if (canonH === "TransactionDateTime") {
+              if (String(val).includes(":") && !String(currentVal).includes(":")) {
+                newRow[targetColIdx] = val;
+              }
+            }
+            // 4. SysReferenceId: Prioritize non-empty / longer reference ID
+            else if (canonH === "SysReferenceId") {
+              if (String(val).length > String(currentVal).length) {
+                newRow[targetColIdx] = val;
+              }
+            }
           }
         }
       });
