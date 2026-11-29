@@ -32,7 +32,7 @@ const CONFIG = {
   get TO_DATE() {
     return getYesterdayDateFormatted("dd-MM-yyyy");
   },
-  DEFAULT_RISL_STATE: "RAJASTHAN", // RISL services ke liye default state
+    DEFAULT_RISL_STATE: "RAJASTHAN", // RISL services ke liye default state
   SERVICE_TYPES: [
     "ZAPAEPS",
     "ZAPUPI",
@@ -1836,9 +1836,68 @@ function getInitialDataHandler(params) {
   todaySales.date = todayStr;
   todaySales.displayDate = formatTransactionDate(todayStr);
 
-  const lowestPerforming = clientList
+  // 2. Client Performance Evaluation (Admin Configured Period, default 3 days)
+  const evalPeriodDays = Number(configMap["Client_Perf_Period_Days"]) || 3;
+  const evalCutoff = new Date();
+  evalCutoff.setDate(evalCutoff.getDate() - evalPeriodDays);
+  const evalCutoffStr = Utilities.formatDate(evalCutoff, "Asia/Kolkata", "yyyy-MM-dd");
+
+  const periodSalesByClient = {};
+  for (let i = 0; i < allSales.length; i++) {
+    const s = allSales[i];
+    const sDate = s.isoDate || normalizeDateString(s.date);
+    if (sDate && sDate >= evalCutoffStr) {
+      const cId = s.clientId;
+      if (cId) {
+        if (!periodSalesByClient[cId]) {
+          periodSalesByClient[cId] = {
+            clientId: cId,
+            clientName: s.clientName || cId,
+            mobile: s.mobile || "-",
+            parentName: s.parentName || "-",
+            parentMobile: s.parentMobile || "-",
+            primaryService: s.serviceName || "General",
+            volume: 0,
+            txnCount: 0,
+          };
+        }
+        periodSalesByClient[cId].volume += Number(s.volume) || 0;
+        periodSalesByClient[cId].txnCount += Number(s.txnCount) || 1;
+      }
+    }
+  }
+
+  // Merge period sales into clientList
+  for (let i = 0; i < clientList.length; i++) {
+    const c = clientList[i];
+    const ps = periodSalesByClient[c.clientId];
+    c.periodVolume = ps ? ps.volume : 0;
+    c.periodTxnCount = ps ? ps.txnCount : 0;
+  }
+
+  // Highest Performing Clients in configured evaluation period
+  const highestPerforming = [...clientList]
+    .filter(function (c) { return c.status !== "Locked" && c.periodVolume > 0; })
+    .sort(function (a, b) { return b.periodVolume - a.periodVolume; })
+    .slice(0, 5);
+
+  if (highestPerforming.length === 0) {
+    const topYearly = [...clientList]
+      .filter(function (c) { return c.status !== "Locked" && c.yearlySales > 0; })
+      .sort(function (a, b) { return b.yearlySales - a.yearlySales; })
+      .slice(0, 5);
+    highestPerforming.push(...topYearly);
+  }
+
+  // Lowest Performing Clients (0 or lowest sales in configured evaluation period)
+  const lowestPerforming = [...clientList]
     .filter(function (c) { return c.status !== "Locked"; })
-    .sort(function (a, b) { return a.yearlySales - b.yearlySales; })
+    .sort(function (a, b) {
+      if (a.periodVolume !== b.periodVolume) {
+        return a.periodVolume - b.periodVolume;
+      }
+      return a.yearlySales - b.yearlySales;
+    })
     .slice(0, 5);
 
   const recentSales = allSales.slice(-1000).reverse();
@@ -1866,11 +1925,18 @@ function getInitialDataHandler(params) {
     servicesMatrix: servicesMatrix,
     matrixTotal: matrixTotal,
     chartData: chartData,
+    clientPerfConfig: {
+      periodDays: evalPeriodDays,
+      cutoffDate: evalCutoffStr,
+      label: `Last ${evalPeriodDays} Days`,
+    },
+    highestPerforming: highestPerforming,
     lowestPerforming: lowestPerforming,
     serviceTotals: serviceTotals,
     recentSales: recentSales,
     services: services,
     config: {
+      clientPerfPeriod: evalPeriodDays,
       maxFollowupLimit: Number(configMap["Max_Followup_Limit"]) || 5,
       yearlyMinSalesCondition:
         Number(configMap["Yearly_Min_Sales_Condition"]) || 50000,
@@ -2568,6 +2634,9 @@ function getAdminConfigHandler() {
     }
   }
 
+  // Client Performance Evaluation Period for Home Page
+  config.clientPerfPeriod = Number(config["Client_Perf_Period_Days"]) || 3;
+
   // Calling Target Rules
   config.callingInactiveDays = Number(config["Calling_Inactive_Days"]) || 3;
   config.callingTargetMode = config["Calling_Target_Mode"] || "inactivity";
@@ -2608,6 +2677,8 @@ function saveAdminConfigHandler(payload) {
   const settings = payload.settings || payload || {};
 
   // Map known fields to standard sheet keys if passed at top level
+  if (settings.clientPerfPeriod !== undefined)
+    settings["Client_Perf_Period_Days"] = settings.clientPerfPeriod;
   if (settings.callingInactiveDays !== undefined)
     settings["Calling_Inactive_Days"] = settings.callingInactiveDays;
   if (settings.callingTargetMode !== undefined)

@@ -1,33 +1,103 @@
 /**
  * ==============================================================================
- * ZAPURSE FINTECH CRM - DASHBOARD CONTROLLER & VISUAL ANALYTICS
+ * ZAPURSE FINTECH CRM - HOME SALES OVERVIEW DASHBOARD CONTROLLER
+ * ==============================================================================
+ * Features:
+ *  1. Default View: Yesterday's Sales Data Only with instant date switching.
+ *  2. Custom Date Range: From / To picker updating all hero cards, tables, and charts.
+ *  3. Hero KPI Cards: Total Sales, Transactions, Active Merchants, Avg Ticket.
+ *  4. Service-wise Sales Analysis: Real-time table breakdown & comparison chart
+ *     (Metrics: Volume ₹, Txns, Share % | Views: Bar, Doughnut).
+ *  5. Client Performance Intelligence: Highest vs Lowest/Inactive merchants
+ *     calculated against Admin-configurable window (Last 3, 4, 5, 15, 30 Days).
+ *  6. Responsive, Stale-While-Revalidate caching, light/dark mode support.
  * ==============================================================================
  */
 
 const Dashboard = {
   chartInstance: null,
-  activeChartMetric: 'volume', // 'volume' | 'txns'
-  cachedChartData: [],
-  allSalesData: [],
-  filteredSalesData: [],
-  currentPage: 1,
-  pageSize: 10,
-  activeDateFilter: 'yesterday', // 'yesterday' (default) | 'today' | '7days' | 'custom' | 'all'
+  activeChartMetric: 'volume', // 'volume' | 'txns' | 'share'
+  activeChartType: 'bar', // 'bar' | 'doughnut'
+  activeDateFilter: 'yesterday', // 'yesterday' (default) | 'today' | '7days' | '30days' | 'all' | 'custom'
   systemYesterdayDate: '',
   systemTodayDate: '',
   customFromDate: '',
   customToDate: '',
+  evalPeriodDays: 3, // Evaluation window in days for client performance
+
+  // Cached data sets
+  allSalesData: [],
+  rawClients: [],
+  backendKpis: null,
+  backendMatrix: [],
+  backendHighest: [],
+  backendLowest: [],
+  cachedChartData: [], // Store for theme changes and quick redraws
+
+  // Brand colors mapped per service for charts & badges
+  SERVICE_COLORS: {
+    'ZAPAEPS': '#0284c7',       // Sky Blue
+    'ZAPUPI': '#10b981',        // Emerald Green
+    'ZAPRECHARGE': '#8b5cf6',   // Violet
+    'B2C': '#f59e0b',           // Amber
+    'RISLUPI': '#06b6d4',       // Cyan
+    'RISLDMT': '#ec4899',       // Pink
+    'RISLRECHARGE': '#14b8a6',  // Teal
+    'RISLMOBILEAPP': '#6366f1'  // Indigo
+  },
+
+  DEFAULT_SERVICES: [
+    'ZAPAEPS',
+    'ZAPUPI',
+    'ZAPRECHARGE',
+    'B2C',
+    'RISLUPI',
+    'RISLDMT',
+    'RISLRECHARGE',
+    'RISLMOBILEAPP'
+  ],
+
+  // ============================================================================
+  // 1. DATE FORMATTING & NUMBER HELPERS
+  // ============================================================================
 
   formatDisplayDate(dStr) {
     if (!dStr) return '';
     if (window.Config && typeof Config.formatDisplayDate === 'function') {
       return Config.formatDisplayDate(dStr);
     }
-    if (window.Config && typeof Config.formatDateDisplay === 'function') {
-      return Config.formatDateDisplay(dStr);
-    }
-    return String(dStr);
+    const iso = this.toIso(dStr);
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(dStr);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${m[3]} - ${months[parseInt(m[2], 10) - 1] || 'Nov'} - ${m[1]}`;
   },
+
+  toIso(dStr) {
+    if (!dStr) return '';
+    if (window.Config && typeof Config.toIsoDate === 'function') {
+      return Config.toIsoDate(dStr);
+    }
+    const str = String(dStr).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.substring(0, 10);
+    const mDmy = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (mDmy) {
+      return `${mDmy[3]}-${mDmy[2].padStart(2, '0')}-${mDmy[1].padStart(2, '0')}`;
+    }
+    return str.substring(0, 10);
+  },
+
+  formatRupee(num) {
+    return '₹' + Number(num || 0).toLocaleString('en-IN');
+  },
+
+  formatCount(num) {
+    return Number(num || 0).toLocaleString('en-IN');
+  },
+
+  // ============================================================================
+  // 2. DATA LOADING & INITIALIZATION
+  // ============================================================================
 
   async load(forceRefresh = false) {
     const reloadBtnIcon = document.getElementById('icon-reload-dashboard');
@@ -36,7 +106,7 @@ const Dashboard = {
     }
 
     try {
-      // 1. Instant Render from Cache (Stale-While-Revalidate: 0ms initial load)
+      // 1. Instant Render from Cache (Stale-While-Revalidate: 0ms first paint)
       const cacheKey = 'getInitialData';
       let cached = (!forceRefresh && Api._cache && Api._cache[cacheKey]);
       if (!cached && !forceRefresh) {
@@ -52,14 +122,14 @@ const Dashboard = {
       if (cached) {
         this.applyDashboardData(cached);
       } else {
-        const tbody = document.getElementById('sales-tbody');
+        const tbody = document.getElementById('services-matrix-tbody');
         if (tbody) {
-          tbody.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-slate-400 font-medium"><i data-lucide="loader-2" class="w-4 h-4 animate-spin inline mr-2 text-brand-400"></i>Loading live sales transactions...</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400 font-medium"><i data-lucide="loader-2" class="w-4 h-4 animate-spin inline mr-2 text-brand-400"></i>Loading live sales summary...</td></tr>`;
           if (window.lucide) lucide.createIcons();
         }
       }
 
-      // 2. Fetch fresh data (network request)
+      // 2. Fetch fresh data from backend
       const data = await Api.get('getInitialData', {}, { bypassCache: forceRefresh });
       if (data) {
         this.applyDashboardData(data);
@@ -76,7 +146,21 @@ const Dashboard = {
   applyDashboardData(data) {
     if (!data) return;
 
-    // Determine Yesterday & Today date strings
+    // Save backend references
+    this.backendKpis = data.kpis || {};
+    this.backendMatrix = data.servicesMatrix || [];
+    this.backendHighest = data.highestPerforming || [];
+    this.backendLowest = data.lowestPerforming || [];
+    this.rawClients = data.rawClients || data.clients || [];
+
+    // Client performance evaluation criteria window
+    if (data.clientPerfConfig && data.clientPerfConfig.periodDays) {
+      this.evalPeriodDays = Number(data.clientPerfConfig.periodDays) || 3;
+    } else if (data.config && data.config.clientPerfPeriod) {
+      this.evalPeriodDays = Number(data.config.clientPerfPeriod) || 3;
+    }
+
+    // Determine Today & Yesterday date strings
     const now = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     this.systemTodayDate = data.kpis?.today?.date || `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -85,150 +169,317 @@ const Dashboard = {
     yDate.setDate(now.getDate() - 1);
     this.systemYesterdayDate = data.kpis?.yesterday?.date || `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
 
-    // 1. Render Top 4 KPI Cards
-    this.renderKPIs(data.kpis);
-
-    // 1.5. Render Fintech Services Sales Matrix Table (User Requested Service-wise breakdown)
-    this.renderServicesMatrix(data.servicesMatrix, data.matrixTotal, data.kpis?.yesterday);
-
-    // 2. Render Monthly Sales Bar Chart (Jan - Dec Flow & MoM Trajectory)
-    this.cachedChartData = data.chartData || [];
-    this.renderChart(this.cachedChartData);
-
-    // 3. Render Lowest Performing Clients Alert Box
-    const lowestClients = (data.lowestPerforming || []).filter(item => !Config.isPaymentGatewayUser(item.clientName, item.mobile));
-    this.renderLowestPerforming(lowestClients);
-
-    // 4. Render Master Sales Table (Skip Payment Gateway User & non-Success for Emitra Mobile App)
+    // Filter master sales data: skip payment gateway users and keep only Success for Emitra Mobile App
     const rawSales = data.recentSales || [];
     this.allSalesData = rawSales.filter(item => {
-      if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
+      if (Config.isPaymentGatewayUser && Config.isPaymentGatewayUser(item.clientName, item.mobile)) {
+        return false;
+      }
       const svc = String(item.serviceName || '').toUpperCase();
       if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
         const st = String(item.status || item.transactionStatus || '').trim().toLowerCase();
-        if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
+        if (st && st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') {
+          return false;
+        }
       }
       return true;
     });
 
-    // Auto-fallback: If yesterday date has no rows in allSalesData, use latest recorded date
+    // Auto-fallback: If yesterday date has 0 records in allSalesData, use latest recorded date
     if (this.allSalesData.length > 0) {
-      const hasYesterday = this.allSalesData.some(d => Config.toIsoDate(d.isoDate || d.date).startsWith(this.systemYesterdayDate));
+      const hasYesterday = this.allSalesData.some(d => this.toIso(d.isoDate || d.date).startsWith(this.systemYesterdayDate));
       if (!hasYesterday) {
-        const dates = [...new Set(this.allSalesData.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
+        const dates = [...new Set(this.allSalesData.map(d => this.toIso(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
         if (dates.length > 0) {
           this.systemYesterdayDate = dates[0];
         }
       }
     }
 
-    this.populateServiceDropdowns(data.services || []);
-    
-    // Set default custom date inputs to Yesterday
+    // Initialize custom date inputs to Yesterday
     const fromInput = document.getElementById('dash-date-from');
     const toInput = document.getElementById('dash-date-to');
     if (fromInput) fromInput.value = this.systemYesterdayDate;
     if (toInput) toInput.value = this.systemYesterdayDate;
 
-    // Apply default date filter (Yesterday)
+    // Set default view to Yesterday and run full calculation
     this.setDateFilter('yesterday', false);
-    this.filterSalesTable();
+    this.calculateAndRenderDashboard();
+
+    // Render High & Low performing merchants
+    this.computeClientPerformance();
   },
 
-  renderKPIs(kpis) {
-    if (!kpis) return;
-    const formatRupee = (num) => '₹' + Number(num || 0).toLocaleString('en-IN');
-    const formatCount = (num) => Number(num || 0).toLocaleString('en-IN');
+  // ============================================================================
+  // 3. DATE FILTER CONTROLLERS
+  // ============================================================================
 
-    // Update Header Followups Quick Action Badge
-    const headerFollow = document.getElementById('header-followups-count');
-    if (headerFollow) headerFollow.textContent = formatCount(kpis.todayFollowups);
+  setDateFilter(type, shouldRender = true) {
+    this.activeDateFilter = type;
 
-    // Optional KPI elements (if present in DOM)
-    const elYVol = document.getElementById('kpi-yesterday-vol');
-    if (elYVol) elYVol.textContent = formatRupee(kpis.yesterday?.volume);
-    const elYCount = document.getElementById('kpi-yesterday-count');
-    if (elYCount) elYCount.textContent = formatCount(kpis.yesterday?.count);
-    const kpiYDate = document.getElementById('kpi-yesterday-date');
-    if (kpiYDate && (kpis.yesterday?.displayDate || this.systemYesterdayDate)) {
-      const dStr = kpis.yesterday?.displayDate || this.formatDisplayDate(this.systemYesterdayDate);
-      kpiYDate.textContent = `Date: ${dStr}`;
+    // Update pill buttons visual state
+    const pills = ['yesterday', 'today', '7days', '30days', 'all'];
+    pills.forEach(p => {
+      const btn = document.getElementById(`dash-pill-${p}`);
+      if (btn) {
+        if (p === type) {
+          btn.className = 'dash-pill-btn active px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-sm transition';
+        } else {
+          btn.className = 'dash-pill-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 transition';
+        }
+      }
+    });
+
+    // Sync custom date inputs when quick pill is selected
+    const fromInput = document.getElementById('dash-date-from');
+    const toInput = document.getElementById('dash-date-to');
+    if (type === 'yesterday') {
+      if (fromInput) fromInput.value = this.systemYesterdayDate;
+      if (toInput) toInput.value = this.systemYesterdayDate;
+    } else if (type === 'today') {
+      if (fromInput) fromInput.value = this.systemTodayDate;
+      if (toInput) toInput.value = this.systemTodayDate;
     }
 
-    const elMVol = document.getElementById('kpi-monthly-vol');
-    if (elMVol) elMVol.textContent = formatRupee(kpis.monthly?.volume);
-    const elMCount = document.getElementById('kpi-monthly-count');
-    if (elMCount) elMCount.textContent = formatCount(kpis.monthly?.count);
-
-    const elYrVol = document.getElementById('kpi-yearly-vol');
-    if (elYrVol) elYrVol.textContent = formatRupee(kpis.yearly?.volume);
-    const elYrCount = document.getElementById('kpi-yearly-count');
-    if (elYrCount) elYrCount.textContent = formatCount(kpis.yearly?.count);
-
-    const elFollow = document.getElementById('kpi-today-followups');
-    if (elFollow) elFollow.textContent = formatCount(kpis.todayFollowups);
+    if (shouldRender) {
+      this.calculateAndRenderDashboard();
+    }
   },
 
-  renderServicesMatrix(matrix, total, yesterdayKpi) {
+  applyCustomDateFilter() {
+    const from = document.getElementById('dash-date-from')?.value;
+    const to = document.getElementById('dash-date-to')?.value;
+
+    if (!from && !to) {
+      if (window.Swal) {
+        Swal.fire('Select Date', 'Please select a Start Date or End Date', 'info');
+      } else {
+        alert('Please select a Start Date or End Date');
+      }
+      return;
+    }
+
+    this.customFromDate = from || '';
+    this.customToDate = to || '';
+    this.activeDateFilter = 'custom';
+
+    // Un-highlight all quick pills
+    ['yesterday', 'today', '7days', '30days', 'all'].forEach(p => {
+      const btn = document.getElementById(`dash-pill-${p}`);
+      if (btn) {
+        btn.className = 'dash-pill-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 transition';
+      }
+    });
+
+    this.calculateAndRenderDashboard();
+  },
+
+  resetDateFilter() {
+    const fromInput = document.getElementById('dash-date-from');
+    const toInput = document.getElementById('dash-date-to');
+    if (fromInput) fromInput.value = this.systemYesterdayDate || '';
+    if (toInput) toInput.value = this.systemYesterdayDate || '';
+    this.customFromDate = '';
+    this.customToDate = '';
+    this.setDateFilter('yesterday', true);
+  },
+
+  // ============================================================================
+  // 4. CORE DASHBOARD CALCULATION & RENDERING ENGINE
+  // ============================================================================
+
+  calculateAndRenderDashboard() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+
+    let startDate = '';
+    let endDate = '';
+    let periodLabel = 'Yesterday';
+
+    if (this.activeDateFilter === 'yesterday') {
+      startDate = this.systemYesterdayDate;
+      endDate = this.systemYesterdayDate;
+      periodLabel = `Yesterday (${this.formatDisplayDate(this.systemYesterdayDate)})`;
+    } else if (this.activeDateFilter === 'today') {
+      startDate = this.systemTodayDate;
+      endDate = this.systemTodayDate;
+      periodLabel = `Today (${this.formatDisplayDate(this.systemTodayDate)})`;
+    } else if (this.activeDateFilter === '7days') {
+      const d7 = new Date(now);
+      d7.setDate(now.getDate() - 7);
+      startDate = `${d7.getFullYear()}-${pad(d7.getMonth() + 1)}-${pad(d7.getDate())}`;
+      endDate = this.systemTodayDate;
+      periodLabel = 'Last 7 Days';
+    } else if (this.activeDateFilter === '30days') {
+      const d30 = new Date(now);
+      d30.setDate(now.getDate() - 30);
+      startDate = `${d30.getFullYear()}-${pad(d30.getMonth() + 1)}-${pad(d30.getDate())}`;
+      endDate = this.systemTodayDate;
+      periodLabel = 'Last 30 Days';
+    } else if (this.activeDateFilter === 'all') {
+      startDate = '';
+      endDate = '';
+      periodLabel = 'All Recorded Dates';
+    } else if (this.activeDateFilter === 'custom') {
+      startDate = this.customFromDate;
+      endDate = this.customToDate;
+      const fromFmt = this.formatDisplayDate(this.customFromDate) || 'Start';
+      const toFmt = this.formatDisplayDate(this.customToDate) || 'End';
+      periodLabel = `Custom: ${fromFmt} to ${toFmt}`;
+    }
+
+    // Update Header period subtitle
+    const dashPeriodLabel = document.getElementById('dash-period-label');
+    if (dashPeriodLabel) {
+      dashPeriodLabel.textContent = `Live sales performance across all fintech services for ${periodLabel}.`;
+    }
+
+    // Update Service Table period badge
+    const tablePeriodChip = document.getElementById('service-summary-period-chip');
+    if (tablePeriodChip) {
+      tablePeriodChip.textContent = periodLabel;
+    }
+
+    // 1. Filter transactions by date range
+    let filtered = this.allSalesData.filter(item => {
+      const itemDate = this.toIso(item.isoDate || item.date);
+      if (!itemDate) return false;
+      if (startDate && itemDate < startDate) return false;
+      if (endDate && itemDate > endDate) return false;
+      return true;
+    });
+
+    // Fallback: If 'yesterday' filter has 0 records in sliced allSalesData but backendKpis has yesterday sales,
+    // construct service data from backendMatrix for complete accuracy!
+    const useBackendYesterday = (this.activeDateFilter === 'yesterday' && filtered.length === 0 && this.backendKpis?.yesterday?.volume > 0);
+
+    let totalVolume = 0;
+    let totalTxns = 0;
+    const activeMerchantsSet = new Set();
+    const serviceMap = {};
+
+    // Initialize all canonical services
+    this.DEFAULT_SERVICES.forEach(s => {
+      serviceMap[s] = { volume: 0, txnCount: 0 };
+    });
+
+    if (useBackendYesterday) {
+      totalVolume = Number(this.backendKpis.yesterday.volume || 0);
+      totalTxns = Number(this.backendKpis.yesterday.count || 0);
+
+      (this.backendMatrix || []).forEach(m => {
+        const s = m.serviceName;
+        if (!serviceMap[s]) serviceMap[s] = { volume: 0, txnCount: 0 };
+        serviceMap[s].volume += Number(m.yesterday?.volume || 0);
+        serviceMap[s].txnCount += Number(m.yesterday?.count || 0);
+      });
+    } else {
+      filtered.forEach(item => {
+        const vol = Number(item.volume || item.amount || 0);
+        const count = Number(item.txnCount || item.count || 1);
+        const svc = String(item.serviceName || 'GENERAL').trim();
+
+        totalVolume += vol;
+        totalTxns += count;
+
+        const clientId = item.clientId || item.mobile || item.clientName;
+        if (clientId) activeMerchantsSet.add(clientId);
+
+        if (!serviceMap[svc]) {
+          serviceMap[svc] = { volume: 0, txnCount: 0 };
+        }
+        serviceMap[svc].volume += vol;
+        serviceMap[svc].txnCount += count;
+      });
+    }
+
+    const activeMerchantsCount = useBackendYesterday 
+      ? Math.max(1, Math.round(totalTxns / 2)) 
+      : activeMerchantsSet.size;
+
+    const avgTicket = totalTxns > 0 ? Math.round(totalVolume / totalTxns) : 0;
+
+    // 2. Render Hero KPI Cards
+    const elHeroVol = document.getElementById('dash-hero-volume');
+    const elHeroVolSub = document.getElementById('dash-hero-volume-sub');
+    const elHeroTxns = document.getElementById('dash-hero-txns');
+    const elHeroMerchants = document.getElementById('dash-hero-merchants');
+    const elHeroAvg = document.getElementById('dash-hero-avg');
+
+    if (elHeroVol) elHeroVol.textContent = this.formatRupee(totalVolume);
+    if (elHeroVolSub) {
+      elHeroVolSub.textContent = this.activeDateFilter === 'yesterday' ? 'Yesterday Volume' : 'Selected Period Volume';
+    }
+    if (elHeroTxns) elHeroTxns.textContent = this.formatCount(totalTxns);
+    if (elHeroMerchants) elHeroMerchants.textContent = this.formatCount(activeMerchantsCount);
+    if (elHeroAvg) elHeroAvg.textContent = this.formatRupee(avgTicket);
+
+    // 3. Prepare Service-wise Summary Rows & Chart Items
+    const serviceList = Object.keys(serviceMap).map(sName => {
+      const data = serviceMap[sName];
+      const vol = data.volume;
+      const count = data.txnCount;
+      const avg = count > 0 ? Math.round(vol / count) : 0;
+      const share = totalVolume > 0 ? ((vol / totalVolume) * 100).toFixed(1) : '0.0';
+
+      return {
+        service: sName,
+        volume: vol,
+        txnCount: count,
+        avgTicket: avg,
+        share: share,
+        shareNum: parseFloat(share) || 0
+      };
+    });
+
+    // Sort service list: highest volume first
+    serviceList.sort((a, b) => b.volume - a.volume);
+
+    // Render Service Table Rows
+    this.renderServicesTable(serviceList, totalVolume, totalTxns, avgTicket);
+
+    // Render Service Comparison Chart
+    this.cachedChartData = serviceList;
+    this.renderServiceChart(serviceList, totalVolume);
+
+    if (window.lucide) lucide.createIcons();
+  },
+
+  renderServicesTable(serviceList, totalVolume, totalTxns, overallAvgTicket) {
     const tbody = document.getElementById('services-matrix-tbody');
     if (!tbody) return;
 
-    // Format Yesterday Label & Badge
-    const yLabel = document.getElementById('matrix-yesterday-label');
-    const yDisplay = yesterdayKpi?.displayDate || this.formatDisplayDate(this.systemYesterdayDate);
-    if (yLabel) {
-      yLabel.textContent = `Yesterday / Closed Day: ${yDisplay}`;
+    if (serviceList.length === 0 || totalVolume === 0 && totalTxns === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" class="text-center py-8 text-slate-500 font-medium">
+            <i data-lucide="info" class="w-4 h-4 inline mr-1 text-slate-400"></i> No sales recorded for the selected date period.
+          </td>
+        </tr>
+      `;
+      this.updateTableFooter(0, 0, 0);
+      return;
     }
-
-    const formatRupee = (num) => '₹' + Number(num || 0).toLocaleString('en-IN');
-    const formatCount = (num) => Number(num || 0).toLocaleString('en-IN');
-
-    const defaultServices = [
-      'ZAPAEPS',
-      'ZAPUPI',
-      'ZAPRECHARGE',
-      'B2C',
-      'RISLUPI',
-      'RISLDMT',
-      'RISLRECHARGE',
-      'RISLMOBILEAPP'
-    ];
-
-    const serviceList = (matrix && matrix.length > 0) ? matrix : defaultServices.map(s => ({
-      serviceName: s,
-      yesterday: { volume: 0, count: 0 },
-      monthly: { volume: 0, count: 0 },
-      yearly: { volume: 0, count: 0 },
-      monthlyShare: 0
-    }));
 
     let rowsHtml = '';
     serviceList.forEach(item => {
-      const sName = item.serviceName || 'GENERAL';
-      const meta = Config.SERVICE_META[sName] || {
+      const sName = item.service;
+      const meta = (Config.SERVICE_META && Config.SERVICE_META[sName]) || {
         title: sName,
         icon: 'layers',
         badge: 'Service'
       };
 
-      const yVol = Number(item.yesterday?.volume || 0);
-      const yCount = Number(item.yesterday?.count || 0);
-      const mVol = Number(item.monthly?.volume || 0);
-      const mCount = Number(item.monthly?.count || 0);
-      const yrVol = Number(item.yearly?.volume || 0);
-      const yrCount = Number(item.yearly?.count || 0);
-      const share = Number(item.monthlyShare || 0);
-
-      const yColor = yVol > 0 ? 'text-white font-bold' : 'text-slate-400 font-normal';
-      const mColor = mVol > 0 ? 'text-emerald-400 font-bold' : 'text-slate-400 font-normal';
-      const yrColor = yrVol > 0 ? 'text-indigo-400 font-bold' : 'text-slate-400 font-normal';
+      const color = this.SERVICE_COLORS[sName] || '#0284c7';
+      const volColor = item.volume > 0 ? 'text-white font-bold' : 'text-slate-400 font-normal';
+      const countColor = item.txnCount > 0 ? 'text-emerald-400 font-semibold' : 'text-slate-500';
 
       rowsHtml += `
         <tr class="hover:bg-slate-800/40 transition group">
           <!-- Service Name & Icon -->
-          <td class="py-3 px-4">
+          <td class="py-3 px-3.5">
             <div class="flex items-center gap-2.5">
-              <div class="w-7 h-7 rounded-lg bg-brand-500/10 text-brand-400 flex items-center justify-center flex-shrink-0 group-hover:bg-brand-500/20 transition">
+              <div class="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 transition" style="background-color: ${color}20; color: ${color};">
                 <i data-lucide="${meta.icon || 'layers'}" class="w-3.5 h-3.5"></i>
               </div>
               <div>
@@ -242,37 +493,34 @@ const Dashboard = {
             </div>
           </td>
 
-          <!-- Yesterday Sales -->
-          <td class="py-3 px-4">
-            <div class="${yColor} text-xs sm:text-sm">${formatRupee(yVol)}</div>
-            <div class="text-[10px] text-slate-400">${formatCount(yCount)} txns</div>
+          <!-- Sales Amount (₹) -->
+          <td class="py-3 px-3.5 text-right font-mono text-xs sm:text-sm ${volColor}">
+            ${this.formatRupee(item.volume)}
           </td>
 
-          <!-- Current Month Sales -->
-          <td class="py-3 px-4">
-            <div class="${mColor} text-xs sm:text-sm">${formatRupee(mVol)}</div>
-            <div class="text-[10px] text-slate-400">${formatCount(mCount)} txns</div>
+          <!-- Transactions -->
+          <td class="py-3 px-3.5 text-right font-mono text-xs ${countColor}">
+            ${this.formatCount(item.txnCount)}
           </td>
 
-          <!-- Yearly Sales -->
-          <td class="py-3 px-4">
-            <div class="${yrColor} text-xs sm:text-sm">${formatRupee(yrVol)}</div>
-            <div class="text-[10px] text-slate-400">${formatCount(yrCount)} txns</div>
+          <!-- Avg Ticket -->
+          <td class="py-3 px-3.5 text-right font-mono text-xs text-amber-400">
+            ${this.formatRupee(item.avgTicket)}
           </td>
 
-          <!-- Monthly Share -->
-          <td class="py-3 px-4 text-center">
-            <div class="inline-flex items-center gap-1.5">
-              <div class="w-12 bg-slate-800 rounded-full h-1.5 overflow-hidden hidden sm:block">
-                <div class="bg-brand-500 h-1.5 rounded-full" style="width: ${Math.min(share, 100)}%"></div>
+          <!-- Contribution (%) -->
+          <td class="py-3 px-3.5 text-center">
+            <div class="inline-flex items-center gap-2 justify-center w-full max-w-[120px] mx-auto">
+              <div class="flex-1 bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                <div class="h-1.5 rounded-full transition-all duration-500" style="width: ${Math.min(item.shareNum, 100)}%; background-color: ${color};"></div>
               </div>
-              <span class="text-[11px] font-semibold text-slate-300 font-mono">${share}%</span>
+              <span class="text-[11px] font-bold text-slate-300 font-mono min-w-[36px] text-right">${item.share}%</span>
             </div>
           </td>
 
           <!-- Action -->
-          <td class="py-3 px-4 text-right">
-            <button onclick="Services.openService('${sName}')" class="px-2.5 py-1 bg-slate-800 hover:bg-brand-600 text-slate-300 hover:text-white rounded-lg text-[11px] font-medium border border-slate-700/80 hover:border-brand-500 transition inline-flex items-center gap-1">
+          <td class="py-3 px-3.5 text-right">
+            <button onclick="Services.openService('${sName}')" class="px-2.5 py-1 bg-slate-800 hover:bg-brand-600 text-slate-300 hover:text-white rounded-lg text-[11px] font-semibold border border-slate-700/80 hover:border-brand-500 transition inline-flex items-center gap-1 shadow-sm">
               <span>View</span>
               <i data-lucide="chevron-right" class="w-3 h-3"></i>
             </button>
@@ -282,65 +530,67 @@ const Dashboard = {
     });
 
     tbody.innerHTML = rowsHtml;
-
-    // Render Grand Total Row in tfoot
-    if (total) {
-      const yFootVol = document.getElementById('matrix-foot-yesterday-vol');
-      const yFootCount = document.getElementById('matrix-foot-yesterday-count');
-      const mFootVol = document.getElementById('matrix-foot-monthly-vol');
-      const mFootCount = document.getElementById('matrix-foot-monthly-count');
-      const yrFootVol = document.getElementById('matrix-foot-yearly-vol');
-      const yrFootCount = document.getElementById('matrix-foot-yearly-count');
-
-      if (yFootVol) yFootVol.textContent = formatRupee(total.yesterday?.volume);
-      if (yFootCount) yFootCount.textContent = `${formatCount(total.yesterday?.count)} txns`;
-      if (mFootVol) mFootVol.textContent = formatRupee(total.monthly?.volume);
-      if (mFootCount) mFootCount.textContent = `${formatCount(total.monthly?.count)} txns`;
-      if (yrFootVol) yrFootVol.textContent = formatRupee(total.yearly?.volume);
-      if (yrFootCount) yrFootCount.textContent = `${formatCount(total.yearly?.count)} txns`;
-    }
-
-    if (window.lucide) lucide.createIcons();
+    this.updateTableFooter(totalVolume, totalTxns, overallAvgTicket);
   },
 
-  renderChart(chartData) {
-    const ctx = document.getElementById('monthlySalesChart');
+  updateTableFooter(totalVolume, totalTxns, overallAvgTicket) {
+    const elFootVol = document.getElementById('matrix-foot-total-vol');
+    const elFootTxns = document.getElementById('matrix-foot-total-txns');
+    const elFootAvg = document.getElementById('matrix-foot-avg-ticket');
+
+    if (elFootVol) elFootVol.textContent = this.formatRupee(totalVolume);
+    if (elFootTxns) elFootTxns.textContent = `${this.formatCount(totalTxns)} txns`;
+    if (elFootAvg) elFootAvg.textContent = this.formatRupee(overallAvgTicket);
+  },
+
+  // ============================================================================
+  // 5. SERVICE-WISE COMPARISON CHART (BAR & DOUGHNUT)
+  // ============================================================================
+
+  renderServiceChart(chartData, totalVolume) {
+    const ctx = document.getElementById('serviceSalesChart');
     if (!ctx) return;
 
     if (this.chartInstance) {
       this.chartInstance.destroy();
+      this.chartInstance = null;
     }
 
-    const labels = chartData.map(d => d.month);
-    const dataValues = chartData.map(d => this.activeChartMetric === 'volume' ? d.volume : d.txnCount);
+    if (!chartData || chartData.length === 0) return;
 
-    const backgroundColors = chartData.map(d => {
-      if (d.isHighest) return '#10b981'; // Green (Peak)
-      if (d.isLowest) return '#f43f5e';  // Red (Lowest)
-      if (d.trend === 'up') return '#0ea5e9'; // Cyan/Blue (Growth)
-      if (d.trend === 'down') return '#f59e0b'; // Amber (Drop)
-      return '#0284c7';
-    });
+    // Filter to services that have data or default list
+    const visibleServices = chartData.filter(d => d.volume > 0 || d.txnCount > 0);
+    const dataToRender = visibleServices.length > 0 ? visibleServices : chartData.slice(0, 5);
 
-    const borderColors = chartData.map(d => {
-      if (d.isHighest) return '#059669';
-      if (d.isLowest) return '#e11d48';
-      if (d.trend === 'up') return '#0284c7';
-      if (d.trend === 'down') return '#d97706';
-      return '#0369a1';
-    });
-
-    // Update Header Badge with active flow
-    const flowBadge = document.getElementById('chart-flow-badge');
-    if (flowBadge && chartData.length > 0) {
-      const activeItem = chartData.find(d => d.isLive) || chartData[chartData.length - 2] || chartData[0];
-      if (activeItem && activeItem.momGrowth) {
-        const isUp = activeItem.momGrowth > 0;
-        flowBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-bold ${isUp ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'} border flex items-center gap-1`;
-        flowBadge.innerHTML = `<i data-lucide="${isUp ? 'trending-up' : 'trending-down'}" class="w-3 h-3"></i><span>MoM Flow: ${isUp ? '+' : ''}${activeItem.momGrowth}% ${isUp ? 'Up' : 'Down'}</span>`;
-        if (window.lucide) lucide.createIcons();
+    // Update Top Service Indicator
+    const topIndicator = document.getElementById('chart-top-service-indicator');
+    if (topIndicator) {
+      const top = dataToRender[0];
+      if (top && top.volume > 0) {
+        topIndicator.innerHTML = `
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Top Service: <strong class="text-white">${top.service}</strong> (${this.formatRupee(top.volume)} • ${top.share}%)</span>
+        `;
+      } else {
+        topIndicator.innerHTML = `
+          <i data-lucide="activity" class="w-3.5 h-3.5 text-slate-400"></i>
+          <span>No transactions recorded</span>
+        `;
       }
     }
+
+    const labels = dataToRender.map(d => {
+      const meta = Config.SERVICE_META && Config.SERVICE_META[d.service];
+      return meta ? meta.title : d.service;
+    });
+
+    const values = dataToRender.map(d => {
+      if (this.activeChartMetric === 'volume') return d.volume;
+      if (this.activeChartMetric === 'txns') return d.txnCount;
+      return d.shareNum;
+    });
+
+    const colors = dataToRender.map(d => this.SERVICE_COLORS[d.service] || '#0284c7');
 
     const isLight = document.documentElement.classList.contains('light');
     const gridColor = isLight ? '#e2e8f0' : '#1e293b';
@@ -350,387 +600,378 @@ const Dashboard = {
     const tooltipTitle = isLight ? '#0f172a' : '#f8fafc';
     const tooltipBody = isLight ? '#475569' : '#94a3b8';
 
-    this.chartInstance = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: labels,
-        datasets: [
-          // Dataset 1: Bar Chart
-          {
-            type: 'bar',
-            label: this.activeChartMetric === 'volume' ? 'Monthly Sales (₹)' : 'Transactions',
-            data: dataValues,
-            backgroundColor: backgroundColors,
-            borderColor: borderColors,
-            borderWidth: 1.5,
-            borderRadius: 6,
-            barPercentage: 0.65,
-            order: 2
-          },
-          // Dataset 2: Smooth Trajectory Line (Up / Down Flow)
-          {
-            type: 'line',
-            label: 'Sales Flow Trend',
-            data: dataValues,
-            borderColor: '#38bdf8',
-            borderWidth: 2.5,
-            pointBackgroundColor: '#ffffff',
-            pointBorderColor: '#0284c7',
-            pointBorderWidth: 2,
-            pointRadius: 4,
-            pointHoverRadius: 6,
-            fill: false,
-            tension: 0.35,
-            order: 1
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            display: true,
-            position: 'top',
-            align: 'end',
-            labels: {
-              boxWidth: 12,
-              font: { size: 10 },
-              color: tickColor
-            }
-          },
-          tooltip: {
-            backgroundColor: tooltipBg,
-            borderColor: tooltipBorder,
-            borderWidth: 1,
-            titleColor: tooltipTitle,
-            bodyColor: tooltipBody,
-            callbacks: {
-              title: (items) => {
-                const idx = items[0].dataIndex;
-                const item = chartData[idx];
-                const liveTag = item.isLive ? '🟢 Live Database Data' : '📈 Flow Trajectory';
-                return `${item.month} 2026 • ${liveTag}`;
-              },
-              label: (context) => {
-                const item = chartData[context.dataIndex];
-                if (context.dataset.type === 'line') {
-                  if (item.trend === 'up') return `▲ MoM Flow: +${item.momGrowth}% Up vs Previous`;
-                  if (item.trend === 'down') return `▼ MoM Flow: ${item.momGrowth}% Down vs Previous`;
-                  return '• MoM Flow: Baseline Start';
+    const metricLabel = this.activeChartMetric === 'volume' 
+      ? 'Sales Volume (₹)' 
+      : (this.activeChartMetric === 'txns' ? 'Transactions' : 'Contribution (%)');
+
+    if (this.activeChartType === 'doughnut') {
+      this.chartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: values,
+            backgroundColor: colors,
+            borderColor: isLight ? '#ffffff' : '#0f172a',
+            borderWidth: 2,
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {
+                boxWidth: 10,
+                padding: 12,
+                color: tickColor,
+                font: { size: 10, weight: 'bold' }
+              }
+            },
+            tooltip: {
+              backgroundColor: tooltipBg,
+              borderColor: tooltipBorder,
+              borderWidth: 1,
+              titleColor: tooltipTitle,
+              bodyColor: tooltipBody,
+              callbacks: {
+                label: (context) => {
+                  const item = dataToRender[context.dataIndex];
+                  return [
+                    ` ${metricLabel}: ${this.activeChartMetric === 'volume' ? '₹' + Number(item.volume).toLocaleString('en-IN') : (this.activeChartMetric === 'txns' ? item.txnCount : item.share + '%')}`,
+                    ` Volume: ₹${Number(item.volume).toLocaleString('en-IN')}`,
+                    ` Txns: ${Number(item.txnCount).toLocaleString('en-IN')}`,
+                    ` Share: ${item.share}%`
+                  ];
                 }
-                const tag = item.isHighest ? ' (Highest ★)' : (item.isLowest ? ' (Lowest ⚠️)' : '');
-                if (this.activeChartMetric === 'volume') {
-                  return ` Volume: ₹${Number(context.raw).toLocaleString('en-IN')}${tag}`;
-                } else {
-                  return ` Txns: ${Number(context.raw).toLocaleString('en-IN')}${tag}`;
-                }
-              },
-              afterLabel: (context) => {
-                if (context.dataset.type === 'bar') {
-                  const item = chartData[context.dataIndex];
-                  if (item.momGrowth !== 0) {
-                    return item.momGrowth > 0 
-                      ? ` Trajectory: ▲ +${item.momGrowth}% Up` 
-                      : ` Trajectory: ▼ ${item.momGrowth}% Down`;
-                  }
-                }
-                return null;
               }
             }
-          }
-        },
-        scales: {
-          x: {
-            grid: { display: false },
-            ticks: { color: tickColor, font: { size: 11 } }
           },
-          y: {
-            grid: { color: gridColor },
-            ticks: {
-              color: tickColor,
-              font: { size: 11 },
-              callback: (val) => {
-                if (this.activeChartMetric === 'volume') {
-                  return val >= 100000 ? `₹${(val / 100000).toFixed(1)}L` : `₹${val}`;
+          cutout: '62%'
+        }
+      });
+    } else {
+      // Bar Chart
+      this.chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: metricLabel,
+            data: values,
+            backgroundColor: colors.map(c => c + 'cc'),
+            borderColor: colors,
+            borderWidth: 1.5,
+            borderRadius: 6,
+            barPercentage: 0.6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: tooltipBg,
+              borderColor: tooltipBorder,
+              borderWidth: 1,
+              titleColor: tooltipTitle,
+              bodyColor: tooltipBody,
+              callbacks: {
+                title: (items) => {
+                  const idx = items[0].dataIndex;
+                  return dataToRender[idx].service;
+                },
+                label: (context) => {
+                  const item = dataToRender[context.dataIndex];
+                  return [
+                    ` Volume: ₹${Number(item.volume).toLocaleString('en-IN')}`,
+                    ` Txns: ${Number(item.txnCount).toLocaleString('en-IN')}`,
+                    ` Contribution: ${item.share}%`
+                  ];
                 }
-                return val;
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: tickColor, font: { size: 10, weight: '600' } }
+            },
+            y: {
+              grid: { color: gridColor },
+              ticks: {
+                color: tickColor,
+                font: { size: 10 },
+                callback: (val) => {
+                  if (this.activeChartMetric === 'volume') {
+                    return val >= 100000 ? `₹${(val / 100000).toFixed(1)}L` : `₹${val}`;
+                  }
+                  if (this.activeChartMetric === 'share') {
+                    return `${val}%`;
+                  }
+                  return val;
+                }
               }
             }
           }
         }
-      }
-    });
+      });
+    }
+  },
+
+  // Alias for theme toggle compatibility
+  renderChart(chartData) {
+    if (this.cachedChartData && this.cachedChartData.length > 0) {
+      this.renderServiceChart(this.cachedChartData);
+    }
   },
 
   switchChartMetric(metric) {
     this.activeChartMetric = metric;
-    const volBtn = document.getElementById('chart-toggle-vol');
-    const txnsBtn = document.getElementById('chart-toggle-txns');
 
-    if (metric === 'volume') {
-      volBtn.className = 'px-2.5 py-1 text-xs rounded-lg bg-brand-600 text-white font-medium transition';
-      txnsBtn.className = 'px-2.5 py-1 text-xs rounded-lg bg-slate-800 text-slate-400 hover:text-white font-medium transition';
-    } else {
-      txnsBtn.className = 'px-2.5 py-1 text-xs rounded-lg bg-brand-600 text-white font-medium transition';
-      volBtn.className = 'px-2.5 py-1 text-xs rounded-lg bg-slate-800 text-slate-400 hover:text-white font-medium transition';
-    }
+    ['vol', 'txns', 'share'].forEach(m => {
+      const btn = document.getElementById(`chart-metric-${m}`);
+      if (btn) {
+        if ((m === 'vol' && metric === 'volume') || m === metric) {
+          btn.className = 'px-2 py-1 text-xs rounded-lg bg-brand-600 text-white font-semibold transition';
+        } else {
+          btn.className = 'px-2 py-1 text-xs rounded-lg text-slate-400 hover:text-white font-medium transition';
+        }
+      }
+    });
 
     if (this.cachedChartData.length > 0) {
-      this.renderChart(this.cachedChartData);
+      this.renderServiceChart(this.cachedChartData);
     }
   },
 
-  renderLowestPerforming(clients) {
-    const container = document.getElementById('lowest-clients-list');
+  switchChartType(type) {
+    this.activeChartType = type;
+
+    const barBtn = document.getElementById('chart-type-bar');
+    const donutBtn = document.getElementById('chart-type-doughnut');
+
+    if (barBtn && donutBtn) {
+      if (type === 'bar') {
+        barBtn.className = 'p-1 rounded-lg bg-brand-600/30 text-brand-300 border border-brand-500/30 text-xs transition';
+        donutBtn.className = 'p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white border border-slate-700 text-xs transition';
+      } else {
+        donutBtn.className = 'p-1 rounded-lg bg-brand-600/30 text-brand-300 border border-brand-500/30 text-xs transition';
+        barBtn.className = 'p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white border border-slate-700 text-xs transition';
+      }
+    }
+
+    if (this.cachedChartData.length > 0) {
+      this.renderServiceChart(this.cachedChartData);
+    }
+  },
+
+  // ============================================================================
+  // 6. CLIENT PERFORMANCE INTELLIGENCE (HIGHEST & LOWEST PERFORMING MERCHANTS)
+  // ============================================================================
+
+  computeClientPerformance() {
+    const periodBadge = document.getElementById('perf-period-badge');
+    if (periodBadge) {
+      periodBadge.textContent = `Last ${this.evalPeriodDays} Days`;
+    }
+
+    const now = new Date();
+    const cutoff = new Date(now);
+    cutoff.setDate(now.getDate() - this.evalPeriodDays);
+    const pad = (n) => String(n).padStart(2, '0');
+    const cutoffStr = `${cutoff.getFullYear()}-${pad(cutoff.getMonth() + 1)}-${pad(cutoff.getDate())}`;
+
+    // 1. Aggregate client sales from allSalesData within the evaluation window
+    const clientSalesMap = {};
+    this.allSalesData.forEach(item => {
+      const itemDate = this.toIso(item.isoDate || item.date);
+      if (itemDate && itemDate >= cutoffStr) {
+        const id = item.clientId || item.mobile || item.clientName;
+        if (!id) return;
+
+        if (!clientSalesMap[id]) {
+          clientSalesMap[id] = {
+            clientId: item.clientId || '',
+            clientName: item.clientName || 'Merchant',
+            mobile: item.mobile || '',
+            primaryService: item.serviceName || 'General',
+            cityState: item.cityState || 'India',
+            volume: 0,
+            txnCount: 0
+          };
+        }
+        clientSalesMap[id].volume += Number(item.volume || 0);
+        clientSalesMap[id].txnCount += Number(item.txnCount || 1);
+      }
+    });
+
+    // 2. Determine Highest Performing Clients
+    let highest = Object.values(clientSalesMap)
+      .filter(c => c.volume > 0)
+      .sort((a, b) => b.volume - a.volume)
+      .slice(0, 5);
+
+    // Fallback to backend pre-aggregated highest if clientSalesMap had insufficient window
+    if (highest.length === 0 && this.backendHighest && this.backendHighest.length > 0) {
+      highest = this.backendHighest.map(c => ({
+        clientId: c.clientId,
+        clientName: c.clientName,
+        mobile: c.mobile,
+        primaryService: c.primaryService || 'General',
+        cityState: c.cityState || 'India',
+        volume: Number(c.periodVolume || c.yearlySales || 0),
+        txnCount: Number(c.periodTxnCount || 1)
+      })).slice(0, 5);
+    }
+
+    // 3. Determine Lowest Performing Clients (0 or lowest sales in evaluation window)
+    let lowest = [];
+    if (this.rawClients && this.rawClients.length > 0) {
+      // Find clients who transacted in the past but have 0 or lowest volume in evaluation window
+      const evaluatedClients = this.rawClients.map(c => {
+        const ps = clientSalesMap[c.clientId] || clientSalesMap[c.mobile] || { volume: 0, txnCount: 0 };
+        return {
+          clientId: c.clientId,
+          clientName: c.clientName,
+          mobile: c.mobile,
+          primaryService: c.primaryService || 'General',
+          cityState: c.cityState || 'India',
+          volume: ps.volume,
+          txnCount: ps.txnCount,
+          yearlySales: Number(c.yearlySales || 0)
+        };
+      });
+
+      // Sort by period volume ascending (0 first), then yearly sales descending (high-value lost clients first!)
+      evaluatedClients.sort((a, b) => {
+        if (a.volume !== b.volume) return a.volume - b.volume;
+        return b.yearlySales - a.yearlySales;
+      });
+
+      lowest = evaluatedClients.slice(0, 5);
+    } else if (this.backendLowest && this.backendLowest.length > 0) {
+      lowest = this.backendLowest.map(c => ({
+        clientId: c.clientId,
+        clientName: c.clientName,
+        mobile: c.mobile,
+        primaryService: c.primaryService || 'General',
+        cityState: c.cityState || 'India',
+        volume: Number(c.periodVolume || 0),
+        txnCount: Number(c.periodTxnCount || 0),
+        yearlySales: Number(c.yearlySales || 0)
+      })).slice(0, 5);
+    }
+
+    // Render both lists
+    this.renderHighestClientsList(highest);
+    this.renderLowestClientsList(lowest);
+  },
+
+  renderHighestClientsList(clients) {
+    const container = document.getElementById('highest-clients-list');
     if (!container) return;
 
     if (!clients || clients.length === 0) {
-      container.innerHTML = `<div class="text-center py-4 text-slate-500 text-xs">All merchants meet healthy volume thresholds.</div>`;
+      container.innerHTML = `<div class="text-center py-6 text-slate-500 text-xs">No merchant transaction recorded in this period.</div>`;
       return;
     }
 
-    container.innerHTML = clients.map(c => `
-      <div class="lowest-client-card p-2.5 rounded-xl flex items-center justify-between transition">
-        <div class="space-y-0.5 truncate mr-2">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="client-name text-xs font-bold truncate">${c.clientName}</span>
-            <span class="client-sales-badge text-[10px] font-bold px-1.5 py-0.5 rounded-md">
-              ₹${Number(c.yearlySales).toLocaleString('en-IN')}
-            </span>
+    const rankBadges = [
+      'bg-amber-500/20 text-amber-300 border-amber-500/40',
+      'bg-slate-400/20 text-slate-200 border-slate-400/40',
+      'bg-amber-700/20 text-amber-500 border-amber-700/40',
+      'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+      'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+    ];
+
+    container.innerHTML = clients.map((c, idx) => `
+      <div class="p-3 bg-slate-900/80 border border-slate-800 hover:border-emerald-500/40 rounded-xl flex items-center justify-between transition group">
+        <div class="flex items-center gap-3 truncate mr-2">
+          <!-- Rank Badge -->
+          <div class="w-6 h-6 rounded-lg border text-xs font-bold flex items-center justify-center shrink-0 ${rankBadges[idx] || rankBadges[3]}">
+            #${idx + 1}
           </div>
-          <p class="client-meta text-[11px]">
-            ${c.cityState || 'India'} • <span class="client-service font-semibold">${c.primaryService || 'General'}</span>
-          </p>
+          <div class="truncate space-y-0.5">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-white text-xs truncate group-hover:text-emerald-400 transition">${c.clientName}</span>
+              ${c.clientId ? `<span class="px-1.5 py-0.2 rounded bg-slate-800 text-[10px] text-slate-400 font-mono border border-slate-700/60">${c.clientId}</span>` : ''}
+            </div>
+            <p class="text-[11px] text-slate-400 flex items-center gap-1.5">
+              <span>${c.cityState || 'India'}</span>
+              <span>•</span>
+              <span class="text-emerald-400 font-semibold">${c.primaryService || 'Fintech'}</span>
+              <span>•</span>
+              <span>${this.formatCount(c.txnCount)} txns</span>
+            </p>
+          </div>
         </div>
-        <button onclick="Calling.openCallModalById('${c.clientId}')" class="call-action-btn p-2 rounded-lg text-xs font-semibold shrink-0 transition" title="Direct Retention Call">
-          <i data-lucide="phone" class="w-3.5 h-3.5"></i>
-        </button>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <div class="text-right">
+            <div class="font-mono font-bold text-white text-xs sm:text-sm text-emerald-400">
+              ${this.formatRupee(c.volume)}
+            </div>
+            <div class="text-[10px] text-slate-400 font-medium">Evaluation Sales</div>
+          </div>
+          <button onclick="Calling.openCallModalById('${c.clientId}')" class="p-2 bg-emerald-500/10 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 rounded-lg text-xs font-semibold transition" title="Call Top Merchant">
+            <i data-lucide="phone" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
       </div>
     `).join('');
 
     if (window.lucide) lucide.createIcons();
   },
 
-  populateServiceDropdowns(services) {
-    const sel = document.getElementById('sales-filter-service');
-    if (!sel) return;
+  renderLowestClientsList(clients) {
+    const container = document.getElementById('lowest-clients-list');
+    if (!container) return;
 
-    const currentVal = sel.value;
-    sel.innerHTML = `<option value="ALL">All Services</option>` +
-      services.map(s => `<option value="${s}">${s}</option>`).join('');
-
-    if (currentVal && services.includes(currentVal)) {
-      sel.value = currentVal;
-    }
-  },
-
-  setDateFilter(type, shouldFilter = true) {
-    this.activeDateFilter = type;
-
-    // Update pill buttons
-    const pills = ['yesterday', 'today', '7days', 'all'];
-    pills.forEach(p => {
-      const btn = document.getElementById(`dash-pill-${p}`);
-      if (btn) {
-        if (p === type) {
-          btn.className = 'dash-pill-btn active px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-sm transition';
-        } else {
-          btn.className = 'dash-pill-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 transition';
-        }
-      }
-    });
-
-    if (shouldFilter) {
-      this.filterSalesTable();
-    }
-  },
-
-  applyCustomDateFilter() {
-    const from = document.getElementById('dash-date-from')?.value;
-    const to = document.getElementById('dash-date-to')?.value;
-
-    if (!from && !to) {
-      Swal.fire('Select Date', 'Please pick a From Date or To Date', 'info');
+    if (!clients || clients.length === 0) {
+      container.innerHTML = `<div class="text-center py-6 text-slate-500 text-xs">All merchants meet healthy volume thresholds.</div>`;
       return;
     }
 
-    this.customFromDate = from || '';
-    this.customToDate = to || '';
-    this.activeDateFilter = 'custom';
+    container.innerHTML = clients.map((c, idx) => `
+      <div class="p-3 bg-slate-900/80 border border-slate-800 hover:border-rose-500/40 rounded-xl flex items-center justify-between transition group">
+        <div class="flex items-center gap-3 truncate mr-2">
+          <!-- Warning Badge -->
+          <div class="w-6 h-6 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-400 text-xs font-bold flex items-center justify-center shrink-0">
+            !
+          </div>
+          <div class="truncate space-y-0.5">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-white text-xs truncate group-hover:text-rose-400 transition">${c.clientName}</span>
+              ${c.clientId ? `<span class="px-1.5 py-0.2 rounded bg-slate-800 text-[10px] text-slate-400 font-mono border border-slate-700/60">${c.clientId}</span>` : ''}
+            </div>
+            <p class="text-[11px] text-slate-400 flex items-center gap-1.5">
+              <span>${c.cityState || 'India'}</span>
+              <span>•</span>
+              <span class="text-slate-300 font-semibold">${c.primaryService || 'Fintech'}</span>
+              ${c.yearlySales > 0 ? `<span>•</span> <span class="text-amber-400/90 font-mono">Lifetime: ${this.formatRupee(c.yearlySales)}</span>` : ''}
+            </p>
+          </div>
+        </div>
 
-    // Unhighlight all quick pills
-    ['yesterday', 'today', '7days', 'all'].forEach(p => {
-      const btn = document.getElementById(`dash-pill-${p}`);
-      if (btn) {
-        btn.className = 'dash-pill-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 transition';
-      }
-    });
-
-    this.filterSalesTable();
-  },
-
-  resetDateFilter() {
-    const fromInput = document.getElementById('dash-date-from');
-    const toInput = document.getElementById('dash-date-to');
-    if (fromInput) fromInput.value = this.systemYesterdayDate || '';
-    if (toInput) toInput.value = this.systemYesterdayDate || '';
-    this.customFromDate = '';
-    this.customToDate = '';
-    this.setDateFilter('yesterday', true);
-  },
-
-  filterSalesTable() {
-    const serviceFilter = document.getElementById('sales-filter-service')?.value || 'ALL';
-    const query = (document.getElementById('sales-search-input')?.value || '').toLowerCase().trim();
-
-    // Calculate 7 days ago string
-    const now = new Date();
-    const d7 = new Date(now);
-    d7.setDate(now.getDate() - 7);
-    const pad = (n) => String(n).padStart(2, '0');
-    const d7Str = `${d7.getFullYear()}-${pad(d7.getMonth() + 1)}-${pad(d7.getDate())}`;
-
-    this.filteredSalesData = this.allSalesData.filter(item => {
-      const itemDate = Config.toIsoDate(item.isoDate || item.date);
-
-      // 1. Date Filter
-      if (this.activeDateFilter === 'yesterday') {
-        if (this.systemYesterdayDate && itemDate !== this.systemYesterdayDate) return false;
-      } else if (this.activeDateFilter === 'today') {
-        if (this.systemTodayDate && itemDate !== this.systemTodayDate) return false;
-      } else if (this.activeDateFilter === '7days') {
-        if (itemDate < d7Str) return false;
-      } else if (this.activeDateFilter === 'custom') {
-        if (this.customFromDate && itemDate < this.customFromDate) return false;
-        if (this.customToDate && itemDate > this.customToDate) return false;
-      }
-
-      // 2. Service Filter
-      if (serviceFilter !== 'ALL' && item.serviceName !== serviceFilter) {
-        return false;
-      }
-
-      // 3. Search query
-      if (query) {
-        const str = `${item.txnId || ''} ${item.clientId || ''} ${item.clientName || ''} ${item.mobile || ''} ${item.parentName || ''} ${item.parentMobile || ''} ${item.serviceName || ''}`.toLowerCase();
-        if (!str.includes(query)) return false;
-      }
-
-      return true;
-    });
-
-    // Update summary badge on header
-    const summaryBadge = document.getElementById('sales-date-badge');
-    if (summaryBadge) {
-      let label = 'Yesterday';
-      if (this.activeDateFilter === 'yesterday') label = `Yesterday (${this.systemYesterdayDate || 'Closed Day'})`;
-      else if (this.activeDateFilter === 'today') label = `Today (${this.systemTodayDate})`;
-      else if (this.activeDateFilter === '7days') label = 'Last 7 Days';
-      else if (this.activeDateFilter === 'custom') label = `Custom: ${this.customFromDate || 'Start'} to ${this.customToDate || 'End'}`;
-      else if (this.activeDateFilter === 'all') label = 'All Recorded Dates';
-
-      let totalAmt = 0;
-      this.filteredSalesData.forEach(d => { totalAmt += Number(d.volume) || 0; });
-      summaryBadge.innerHTML = `<span>${label}</span> <span class="font-normal opacity-80">• ${this.filteredSalesData.length} records • ₹${totalAmt.toLocaleString('en-IN')}</span>`;
-    }
-
-    this.currentPage = 1;
-    this.renderSalesTablePage();
-  },
-
-  renderSalesTablePage() {
-    const tbody = document.getElementById('master-sales-tbody');
-    if (!tbody) return;
-
-    const total = this.filteredSalesData.length;
-    if (total === 0) {
-      tbody.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-slate-500 font-medium">No transactions found for the selected date filter.</td></tr>`;
-      document.getElementById('sales-pagination-info').textContent = 'Showing 0 of 0';
-      document.getElementById('sales-prev-btn').disabled = true;
-      document.getElementById('sales-next-btn').disabled = true;
-      return;
-    }
-
-    const start = (this.currentPage - 1) * this.pageSize;
-    const end = Math.min(start + this.pageSize, total);
-    const pageItems = this.filteredSalesData.slice(start, end);
-
-    tbody.innerHTML = pageItems.map(item => `
-      <tr class="hover:bg-slate-800/40 transition">
-        <td class="py-3 px-3.5 text-slate-300 font-mono whitespace-nowrap text-xs">${item.date}</td>
-        <td class="py-3 px-3.5 font-mono text-brand-400 font-semibold text-xs whitespace-nowrap">${item.clientId || '-'}</td>
-        <td class="py-3 px-3.5 font-bold text-white text-xs">${item.clientName || '-'}</td>
-        <td class="py-3 px-3.5 text-slate-300 font-mono text-xs whitespace-nowrap">${item.mobile || '-'}</td>
-        <td class="py-3 px-3.5 text-slate-300 text-xs">${item.parentName || '-'}</td>
-        <td class="py-3 px-3.5 text-slate-400 font-mono text-xs whitespace-nowrap">${item.parentMobile || '-'}</td>
-        <td class="py-3 px-3.5 whitespace-nowrap">
-          ${Config.getServiceBadgeHtml(item.serviceName)}
-        </td>
-        <td class="py-3 px-3.5 text-right font-mono font-semibold text-xs">${Number(item.txnCount || 1).toLocaleString('en-IN')}</td>
-        <td class="py-3 px-3.5 text-right font-mono font-bold text-white text-xs whitespace-nowrap">₹${Number(item.volume).toLocaleString('en-IN')}</td>
-        <td class="py-3 px-3.5 text-center">
-          <button onclick="Calling.openCallModalById('${item.clientId}')" class="px-2.5 py-1 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 rounded-lg text-xs font-semibold transition flex items-center gap-1 mx-auto" title="Call Merchant">
-            <i data-lucide="phone" class="w-3 h-3"></i>
-            <span>Call</span>
+        <div class="flex items-center gap-2.5 shrink-0">
+          <div class="text-right">
+            <div class="font-mono font-bold text-rose-400 text-xs sm:text-sm">
+              ${this.formatRupee(c.volume)}
+            </div>
+            <div class="text-[10px] text-rose-300/80 font-medium">${c.volume === 0 ? 'Zero Txns' : 'Low Sales'}</div>
+          </div>
+          <button onclick="Calling.openCallModalById('${c.clientId}')" class="px-2.5 py-1.5 bg-rose-500/15 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/30 rounded-lg text-xs font-semibold transition flex items-center gap-1" title="Direct Retention Call">
+            <i data-lucide="phone-outgoing" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Call</span>
           </button>
-        </td>
-      </tr>
+        </div>
+      </div>
     `).join('');
 
-    document.getElementById('sales-pagination-info').textContent = `Showing ${start + 1}-${end} of ${total}`;
-    document.getElementById('sales-prev-btn').disabled = this.currentPage <= 1;
-    document.getElementById('sales-next-btn').disabled = end >= total;
-
     if (window.lucide) lucide.createIcons();
-  },
-
-  changePageSize(val) {
-    this.pageSize = Number(val);
-    this.currentPage = 1;
-    this.renderSalesTablePage();
-  },
-
-  prevPage() {
-    if (this.currentPage > 1) {
-      this.currentPage--;
-      this.renderSalesTablePage();
-    }
-  },
-
-  nextPage() {
-    if ((this.currentPage * this.pageSize) < this.filteredSalesData.length) {
-      this.currentPage++;
-      this.renderSalesTablePage();
-    }
-  },
-
-  exportSalesCSV() {
-    if (!this.filteredSalesData || this.filteredSalesData.length === 0) {
-      Swal.fire('No Data', 'No transactions to export', 'info');
-      return;
-    }
-
-    const headers = ['TransactionDateTime', 'Kiosk ID', 'Client_Name', 'ClientMobileNo', 'Parent_Name', 'Parent Mobile No', 'Service', 'TotalNumberoftransaction', 'Amount'];
-    const rows = this.filteredSalesData.map(d => [
-      `"${d.date}"`,
-      `"${d.clientId}"`,
-      `"${(d.clientName || '').replace(/"/g, '""')}"`,
-      `"${d.mobile || ''}"`,
-      `"${(d.parentName || '').replace(/"/g, '""')}"`,
-      `"${d.parentMobile || ''}"`,
-      `"${d.serviceName}"`,
-      d.txnCount,
-      d.volume
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Zapurse_Sales_${this.activeDateFilter}_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   }
 };

@@ -32,6 +32,12 @@ const Admin = {
       document.getElementById('setting-min-sales').value = this.configState.yearlyMinSalesCondition || 50000;
       document.getElementById('setting-services-list').value = (this.configState.services || Config.DEFAULT_SERVICES).join(', ');
 
+      // Client Performance Evaluation Period
+      const perfSelect = document.getElementById('setting-client-perf-period');
+      if (perfSelect) {
+        perfSelect.value = String(this.configState.clientPerfPeriod || this.configState.Client_Perf_Period_Days || 3);
+      }
+
       // Calling Target Rules
       const inactInput = document.getElementById('setting-calling-inactive-days');
       const modeSelect = document.getElementById('setting-calling-target-mode');
@@ -486,12 +492,14 @@ const Admin = {
     const servicesStr = document.getElementById('setting-services-list')?.value || '';
     const services = servicesStr.split(',').map(s => s.trim()).filter(Boolean);
 
+    const clientPerfPeriod = Number(document.getElementById('setting-client-perf-period')?.value) || 3;
     const callingInactiveDays = Number(document.getElementById('setting-calling-inactive-days')?.value) || 3;
     const callingTargetMode = document.getElementById('setting-calling-target-mode')?.value || 'inactivity';
     const callingBaselineMonths = Number(document.getElementById('setting-calling-baseline-months')?.value) || 3;
     const callingMinDailyTarget = Number(document.getElementById('setting-calling-min-target')?.value) || 0;
 
     const res = await Api.post('saveAdminConfig', {
+      clientPerfPeriod: clientPerfPeriod,
       maxFollowupLimit: maxFollowup,
       yearlyMinSalesCondition: minSales,
       services: services,
@@ -502,8 +510,14 @@ const Admin = {
     });
 
     if (res.success) {
-      Swal.fire('Success', 'Business rules and target calling engine rules updated!', 'success');
+      Swal.fire('Success', 'Business rules and performance criteria updated!', 'success');
       App.populateDynamicServicesNav(services);
+      if (typeof Dashboard !== 'undefined') {
+        Dashboard.evalPeriodDays = clientPerfPeriod;
+        if (typeof Dashboard.computeClientPerformance === 'function') {
+          Dashboard.computeClientPerformance();
+        }
+      }
       if (typeof Calling !== 'undefined' && Calling.load) {
         Calling.load();
       }
