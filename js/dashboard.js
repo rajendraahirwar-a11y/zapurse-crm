@@ -124,6 +124,12 @@ const Dashboard = {
 
     this.populateServiceDropdowns(data.services || []);
     
+    // Set default custom date inputs to Yesterday
+    const fromInput = document.getElementById('dash-date-from');
+    const toInput = document.getElementById('dash-date-to');
+    if (fromInput) fromInput.value = this.systemYesterdayDate;
+    if (toInput) toInput.value = this.systemYesterdayDate;
+
     // Apply default date filter (Yesterday)
     this.setDateFilter('yesterday', false);
     this.filterSalesTable();
@@ -567,8 +573,8 @@ const Dashboard = {
   resetDateFilter() {
     const fromInput = document.getElementById('dash-date-from');
     const toInput = document.getElementById('dash-date-to');
-    if (fromInput) fromInput.value = '';
-    if (toInput) toInput.value = '';
+    if (fromInput) fromInput.value = this.systemYesterdayDate || '';
+    if (toInput) toInput.value = this.systemYesterdayDate || '';
     this.customFromDate = '';
     this.customToDate = '';
     this.setDateFilter('yesterday', true);

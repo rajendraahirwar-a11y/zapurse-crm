@@ -547,6 +547,49 @@
               </div>
             </div>
 
+            <!-- Dashboard Date Filter & Custom Range Toolbar -->
+            <div class="table-filter-toolbar p-3 bg-slate-950/70 border border-slate-800 rounded-xl flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                  <i data-lucide="calendar" class="w-4 h-4 text-brand-400"></i>
+                  <span>Filter by Date:</span>
+                </span>
+                <!-- Quick Range Pills -->
+                <div class="inline-flex p-0.5 bg-slate-900 rounded-lg border border-slate-800 text-xs">
+                  <button type="button" onclick="Dashboard.setDateFilter('all')" id="dash-pill-all" class="dash-pill-btn px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-white transition">
+                    All
+                  </button>
+                  <button type="button" onclick="Dashboard.setDateFilter('yesterday')" id="dash-pill-yesterday" class="dash-pill-btn active px-3 py-1 rounded-md text-xs font-bold bg-brand-600 text-white shadow-sm transition">
+                    Yesterday
+                  </button>
+                  <button type="button" onclick="Dashboard.setDateFilter('today')" id="dash-pill-today" class="dash-pill-btn px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-white transition">
+                    Today
+                  </button>
+                  <button type="button" onclick="Dashboard.setDateFilter('7days')" id="dash-pill-7days" class="dash-pill-btn px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-white transition">
+                    7 Days
+                  </button>
+                </div>
+              </div>
+
+              <!-- Custom From / To Dates -->
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <div class="flex items-center gap-1">
+                  <span class="text-slate-400 text-[11px]">From:</span>
+                  <input type="date" id="dash-date-from" class="px-2.5 py-1 bg-slate-900 border border-slate-700/80 rounded-lg text-slate-200 text-xs focus:ring-1 focus:ring-brand-500">
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="text-slate-400 text-[11px]">To:</span>
+                  <input type="date" id="dash-date-to" class="px-2.5 py-1 bg-slate-900 border border-slate-700/80 rounded-lg text-slate-200 text-xs focus:ring-1 focus:ring-brand-500">
+                </div>
+                <button type="button" onclick="Dashboard.applyCustomDateFilter()" class="px-3 py-1 bg-brand-600 hover:bg-brand-500 text-white rounded-lg font-semibold transition">
+                  Apply
+                </button>
+                <button type="button" onclick="Dashboard.resetDateFilter()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-lg transition" title="Reset Filter">
+                  Reset
+                </button>
+              </div>
+            </div>
+
             <!-- Table Container (Horizontal Scrollable) -->
             <div class="overflow-x-auto border border-slate-800 rounded-xl">
               <table class="w-full text-left text-xs text-slate-300">
@@ -1838,17 +1881,17 @@
   </div>
 
   <!-- =========================================================================
-       5. APPLICATION JAVASCRIPT MODULES (v27 Instant Service Loading & Robust Normalization)
+       5. APPLICATION JAVASCRIPT MODULES (v28 Dynamic Yesterday Defaults & Custom Date Range)
        ========================================================================= -->
-  <script src="js/config.js?v=27"></script>
-  <script src="js/api.js?v=27"></script>
-  <script src="js/auth.js?v=27"></script>
-  <script src="js/dashboard.js?v=27"></script>
-  <script src="js/services.js?v=27"></script>
-  <script src="js/calling.js?v=27"></script>
-  <script src="js/reports.js?v=27"></script>
-  <script src="js/admin.js?v=27"></script>
-  <script src="js/app.js?v=27"></script>
+  <script src="js/config.js?v=28"></script>
+  <script src="js/api.js?v=28"></script>
+  <script src="js/auth.js?v=28"></script>
+  <script src="js/dashboard.js?v=28"></script>
+  <script src="js/services.js?v=28"></script>
+  <script src="js/calling.js?v=28"></script>
+  <script src="js/reports.js?v=28"></script>
+  <script src="js/admin.js?v=28"></script>
+  <script src="js/app.js?v=28"></script>
 
   <!-- PWA Service Worker Registration (Runs over HTTP/HTTPS) -->
   <script>

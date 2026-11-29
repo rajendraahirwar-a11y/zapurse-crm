@@ -61,6 +61,10 @@ const Services = {
       this.systemYesterdayDate = `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
     }
 
+    // Set custom date inputs to default Yesterday
+    if (fromInput) fromInput.value = this.systemYesterdayDate;
+    if (toInput) toInput.value = this.systemYesterdayDate;
+
     // Elements
     const volElem = document.getElementById('service-view-total-vol');
     const txnsElem = document.getElementById('service-view-total-txns');
@@ -266,8 +270,8 @@ const Services = {
     const fromInput = document.getElementById('service-from-date');
     const toInput = document.getElementById('service-to-date');
     const searchInput = document.getElementById('service-search-input');
-    if (fromInput) fromInput.value = '';
-    if (toInput) toInput.value = '';
+    if (fromInput) fromInput.value = this.systemYesterdayDate || '';
+    if (toInput) toInput.value = this.systemYesterdayDate || '';
     if (searchInput) searchInput.value = '';
 
     this.customFromDate = '';

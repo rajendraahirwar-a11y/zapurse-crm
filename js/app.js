@@ -376,59 +376,75 @@ const App = {
   },
 
   async triggerManualSync() {
-    const { value: syncChoice } = await Swal.fire({
-      title: '🔄 Sync Zapurse Core API',
-      text: 'Fetch live MIS Report CSV directly from Zapurse fintech servers for all 6 services (ZAPAEPS, ZAPUPI, ZAPRECHARGE, RISLUPI, RISLDMT, RISLRECHARGE):',
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const yDate = new Date(now);
+    yDate.setDate(now.getDate() - 1);
+    const defaultYestIso = `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
+
+    const { value: formValues } = await Swal.fire({
+      title: '🔄 Sync Zapurse MIS Data',
+      html: `
+        <div class="space-y-3 text-left text-xs">
+          <p class="text-slate-300">Live MIS report CSV sync across all Fintech Services (AEPS, UPI, Recharge, RISL, Mobile App):</p>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-400 font-semibold mb-1">From Date:</label>
+              <input type="date" id="swal-sync-from" value="${defaultYestIso}" class="w-full px-2.5 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-white text-xs focus:ring-1 focus:ring-brand-500">
+            </div>
+            <div>
+              <label class="block text-slate-400 font-semibold mb-1">To Date:</label>
+              <input type="date" id="swal-sync-to" value="${defaultYestIso}" class="w-full px-2.5 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-white text-xs focus:ring-1 focus:ring-brand-500">
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap pt-1">
+            <button type="button" onclick="document.getElementById('swal-sync-from').value='${defaultYestIso}'; document.getElementById('swal-sync-to').value='${defaultYestIso}';" class="px-2 py-1 bg-brand-600/20 hover:bg-brand-600/40 text-brand-400 rounded text-[11px] font-semibold border border-brand-500/30 transition">Yesterday (Default)</button>
+            <button type="button" onclick="const n=new Date(); const pad=(x)=>String(x).padStart(2,'0'); const tStr=\`\${n.getFullYear()}-\${pad(n.getMonth()+1)}-\${pad(n.getDate())}\`; document.getElementById('swal-sync-from').value=tStr; document.getElementById('swal-sync-to').value=tStr;" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[11px] text-slate-300 font-medium border border-slate-700 transition">Today</button>
+            <button type="button" onclick="const n=new Date(); const p7=new Date(); p7.setDate(n.getDate()-7); const pad=(x)=>String(x).padStart(2,'0'); document.getElementById('swal-sync-from').value=\`\${p7.getFullYear()}-\${pad(p7.getMonth()+1)}-\${pad(p7.getDate())}\`; document.getElementById('swal-sync-to').value=\`\${n.getFullYear()}-\${pad(n.getMonth()+1)}-\${pad(n.getDate())}\`;" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[11px] text-slate-300 font-medium border border-slate-700 transition">7 Days</button>
+            <button type="button" onclick="const n=new Date(); const p30=new Date(); p30.setDate(n.getDate()-30); const pad=(x)=>String(x).padStart(2,'0'); document.getElementById('swal-sync-from').value=\`\${p30.getFullYear()}-\${pad(p30.getMonth()+1)}-\${pad(p30.getDate())}\`; document.getElementById('swal-sync-to').value=\`\${n.getFullYear()}-\${pad(n.getMonth()+1)}-\${pad(n.getDate())}\`;" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[11px] text-slate-300 font-medium border border-slate-700 transition">30 Days</button>
+          </div>
+          <div class="pt-2 border-t border-slate-800">
+            <label class="inline-flex items-center gap-2 cursor-pointer text-slate-300 text-xs">
+              <input type="checkbox" id="swal-sync-clean" class="rounded bg-slate-800 border-slate-700 text-brand-600 focus:ring-0">
+              <span>🧹 Clean & Resync (Clear old duplicates and rebuild master)</span>
+            </label>
+          </div>
+        </div>
+      `,
       icon: 'info',
       showCancelButton: true,
-      confirmButtonText: '⚡ Quick Sync (New Data)',
-      showDenyButton: true,
-      denyButtonText: '🧹 Clean & Resync (Fix Dates)',
+      confirmButtonText: '⚡ Start Live Sync',
+      cancelButtonText: 'Cancel',
       confirmButtonColor: '#0284c7',
-      denyButtonColor: '#10b981',
-      cancelButtonText: 'Cancel'
+      focusConfirm: false,
+      preConfirm: () => {
+        const fromVal = document.getElementById('swal-sync-from')?.value;
+        const toVal = document.getElementById('swal-sync-to')?.value;
+        const cleanVal = document.getElementById('swal-sync-clean')?.checked;
+        if (!fromVal || !toVal) {
+          Swal.showValidationMessage('Please select both From Date and To Date');
+          return false;
+        }
+        return { from: fromVal, to: toVal, clean: cleanVal };
+      }
     });
 
-    if (syncChoice === false) return; // Cancelled
+    if (!formValues) return; // Cancelled
 
-    let isClean = false;
-    let fromDate = '';
-    let toDate = '';
-
-    const now = new Date();
-    const toStr = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`;
-    const past30 = new Date();
-    past30.setDate(now.getDate() - 30);
-    const fromStr = `${String(past30.getDate()).padStart(2, '0')}-${String(past30.getMonth() + 1).padStart(2, '0')}-${past30.getFullYear()}`;
-
-    if (syncChoice === true) {
-      // Quick Sync (Incremental / Last 30 Days)
-      fromDate = fromStr;
-      toDate = toStr;
-      isClean = false;
-    } else if (syncChoice === undefined) {
-      // User clicked 'Clean & Resync (Fix Dates)' (Deny button)
-      const confirmClean = await Swal.fire({
-        title: '🧹 Clean & Resync Database?',
-        text: 'This will wipe old duplicate sales records and re-sync fresh MIS data with exact transaction dates. (Calling Logs and Users will be safe). Proceed?',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: 'Yes, Clean & Resync',
-        cancelButtonText: 'Cancel',
-        confirmButtonColor: '#ef4444'
-      });
-      if (!confirmClean.isConfirmed) return;
-      fromDate = fromStr;
-      toDate = toStr;
-      isClean = true;
-    }
+    const toDdMmYyyy = (isoStr) => {
+      const parts = isoStr.split('-');
+      return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    };
+    const fromDate = toDdMmYyyy(formValues.from);
+    const toDate = toDdMmYyyy(formValues.to);
+    const isClean = formValues.clean;
 
     const icon = document.getElementById('sync-icon');
     if (icon) icon.classList.add('animate-spin');
 
     Swal.fire({
-      title: isClean ? '🧹 Clean Resyncing...' : '🔄 Connecting to Zapurse MIS API...',
-      text: 'Fetching and processing CSV reports across all services...',
+      title: isClean ? '🧹 Clean Resyncing Database...' : '🔄 Connecting to Zapurse MIS API...',
+      text: `Syncing range: ${fromDate} to ${toDate} across all services...`,
       allowOutsideClick: false,
       didOpen: () => {
         Swal.showLoading();
@@ -442,23 +458,31 @@ const App = {
         clean: isClean ? 'true' : 'false' 
       });
       
+      if (window.Api && typeof Api.clearCache === 'function') {
+        Api.clearCache();
+      }
+
       Swal.fire({
         icon: res.success ? 'success' : 'warning',
         title: isClean ? 'Clean Resync Completed!' : 'API Sync Completed!',
         html: `
           <div class="text-xs text-left space-y-1">
             <p><strong>Status:</strong> ${res.success ? 'Success' : 'Error'}</p>
+            <p><strong>Date Range Synced:</strong> ${fromDate} to ${toDate}</p>
             <p><strong>Processed Rows:</strong> ${res.totalRowsProcessed || 0}</p>
             <p><strong>Clean Records Added:</strong> ${res.recordsAdded || 0}</p>
             <p><strong>Active Clients:</strong> ${res.clientsCount || 0}</p>
-            <p class="text-emerald-400 font-semibold mt-2">✓ Yesterday Sales & Analytics Updated!</p>
+            <p class="text-emerald-400 font-semibold mt-2">✓ Master Sales & Analytics Updated!</p>
           </div>
-        `
+        `,
+        confirmButtonText: 'OK, Reload',
+        confirmButtonColor: '#0284c7'
+      }).then(() => {
+        Dashboard.load();
+        if (Services.currentService) {
+          Services.openService(Services.currentService);
+        }
       });
-      if (window.Api && typeof Api.clearCache === 'function') {
-        Api.clearCache();
-      }
-      this.navigate(this.currentView);
     } catch (err) {
       Swal.fire('Sync Error', err.message, 'error');
     } finally {

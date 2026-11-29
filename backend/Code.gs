@@ -15,13 +15,23 @@
  * 1. GLOBAL CONFIGURATION
  * ============================================================================
  */
+function getYesterdayDateFormatted(pattern) {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return Utilities.formatDate(d, "Asia/Kolkata", pattern || "dd-MM-yyyy");
+}
+
 const CONFIG = {
   API_URL: "https://zapurse.com/atishayapi/wlservices/ExportMISReportCsv",
   USERNAME: "7024219540",
   AUTHORIZATION: "basic NA",
   LOGIN_MOBILE: "9311555271",
-  FROM_DATE: "25-11-2026",
-  TO_DATE: "25-11-2026",
+  get FROM_DATE() {
+    return getYesterdayDateFormatted("dd-MM-yyyy");
+  },
+  get TO_DATE() {
+    return getYesterdayDateFormatted("dd-MM-yyyy");
+  },
   DEFAULT_RISL_STATE: "RAJASTHAN", // RISL services ke liye default state
   SERVICE_TYPES: [
     "ZAPAEPS",
@@ -1131,21 +1141,22 @@ function menuSyncLast30Days() {
 
 function menuSyncFullRange() {
   const ui = SpreadsheetApp.getUi();
+  const defaultYest = getYesterdayDateFormatted("dd-MM-yyyy");
   const fromPrompt = ui.prompt(
     "Zapurse MIS Sync",
-    "Enter From Date (DD-MM-YYYY):",
+    `Enter From Date (DD-MM-YYYY) [Default: Yesterday ${defaultYest}]:`,
     ui.ButtonSet.OK_CANCEL,
   );
   if (fromPrompt.getSelectedButton() !== ui.Button.OK) return;
-  const fromDate = fromPrompt.getResponseText().trim() || "25-11-2026";
+  const fromDate = fromPrompt.getResponseText().trim() || defaultYest;
 
   const toPrompt = ui.prompt(
     "Zapurse MIS Sync",
-    "Enter To Date (DD-MM-YYYY):",
+    `Enter To Date (DD-MM-YYYY) [Default: Yesterday ${defaultYest}]:`,
     ui.ButtonSet.OK_CANCEL,
   );
   if (toPrompt.getSelectedButton() !== ui.Button.OK) return;
-  const toDate = toPrompt.getResponseText().trim() || "26-11-2026";
+  const toDate = toPrompt.getResponseText().trim() || defaultYest;
 
   updateAllServicesInMasterSheet(fromDate, toDate);
 }
