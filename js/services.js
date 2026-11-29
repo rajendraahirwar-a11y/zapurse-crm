@@ -63,7 +63,8 @@ const Services = {
         if (Config.isPaymentGatewayUser(s.clientName, s.mobile)) return false;
         const svc = String(s.serviceName || serviceName || '').toUpperCase();
         if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
-          if (s.status && String(s.status).trim().toLowerCase() !== 'success') return false;
+          const st = String(s.status || s.transactionStatus || '').trim().toLowerCase();
+          if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
         }
         return (s.serviceName || '').toUpperCase() === (serviceName || '').toUpperCase();
       });
@@ -98,7 +99,8 @@ const Services = {
           if (Config.isPaymentGatewayUser(s.clientName, s.mobile)) return false;
           const svc = String(s.serviceName || serviceName || '').toUpperCase();
           if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
-            if (s.status && String(s.status).trim().toLowerCase() !== 'success') return false;
+            const st = String(s.status || s.transactionStatus || '').trim().toLowerCase();
+            if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
           }
           return (s.serviceName || '').toUpperCase() === (serviceName || '').toUpperCase();
         });
@@ -117,7 +119,8 @@ const Services = {
         if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
         const svc = String(item.serviceName || serviceName || '').toUpperCase();
         if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
-          if (item.status && String(item.status).trim().toLowerCase() !== 'success') return false;
+          const st = String(item.status || item.transactionStatus || '').trim().toLowerCase();
+          if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
         }
         return true;
       });

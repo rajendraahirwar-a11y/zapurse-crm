@@ -56,7 +56,8 @@ const Dashboard = {
         if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
         const svc = String(item.serviceName || '').toUpperCase();
         if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
-          if (item.status && String(item.status).trim().toLowerCase() !== 'success') return false;
+          const st = String(item.status || item.transactionStatus || '').trim().toLowerCase();
+          if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
         }
         return true;
       });

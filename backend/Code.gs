@@ -192,8 +192,192 @@ function normalizeB2CRows(rows) {
 }
 
 /**
+ * Canonical master headers for clean, unified reporting across all services.
+ * Eliminates duplicate/synonymous columns (e.g. ServiceType vs Service Name,
+ * TransactionDate vs TransactionDateTime, TotalAmount vs Amount, etc.)
+ */
+const CANONICAL_MASTER_HEADERS = [
+  "Service Name",
+  "TransactionDateTime",
+  "TotalNumberoftransaction",
+  "KIOSKCODE",
+  "Client_Name",
+  "Client_MobileNo",
+  "Parent_Name",
+  "ParentMobileNo",
+  "Amount",
+  "CommissionAmount",
+  "AtishayShareAmt",
+  "RISLShareAmt",
+  "ReferenceTransactionID",
+  "TransactionStatus",
+  "RecordStatus",
+  "HierarchyStatus",
+  "DiscountAmt",
+  "State",
+  "Response",
+  "Reason",
+  "Refunded",
+];
+
+/**
+ * Normalizes raw column headers from various APIs/services to canonical CRM headers.
+ * Resolves duplicate and overlapping headings identified in user review:
+ * - Service Name vs ServiceType -> 'Service Name'
+ * - TransactionDateTime vs TransactionDate -> 'TransactionDateTime'
+ * - Client_MobileNo vs ParentMobileNo -> KEPT STRICTLY SEPARATE (Client vs Parent)
+ * - Amount vs TotalAmount -> 'Amount'
+ * - CommissionAmount vs AtishayCommission / AtishayIncome / AtishayShareAmt ->
+ *     Retailer Commission -> 'CommissionAmount'
+ *     Atishay Share / Commission -> 'AtishayShareAmt'
+ *     RISL Share -> 'RISLShareAmt'
+ * - SysReferenceId vs ReferanceTransctionID -> 'ReferenceTransactionID'
+ * - Statuses:
+ *     TransactionStatus -> 'TransactionStatus' (Core status for Success checks)
+ *     RecordStatus -> 'RecordStatus'
+ *     HierarchyStatus -> 'HierarchyStatus'
+ */
+function normalizeMasterHeader(h) {
+  if (!h) return "";
+  const clean = String(h).trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  // 1. Service Name vs ServiceType
+  if (clean === "servicename" || clean === "servicetype" || clean === "service") {
+    return "Service Name";
+  }
+  // 2. TransactionDateTime vs TransactionDate
+  if (
+    clean === "transactiondatetime" ||
+    clean === "transactiondate" ||
+    clean === "txndatetime" ||
+    clean === "txndate" ||
+    clean === "date" ||
+    clean === "rechargedate"
+  ) {
+    return "TransactionDateTime";
+  }
+  // 3. Client_MobileNo vs ParentMobileNo (KEEP SEPARATE!)
+  if (
+    clean === "parentmobileno" ||
+    clean === "parentmobile" ||
+    clean === "rechargenumber"
+  ) {
+    return "ParentMobileNo";
+  }
+  if (
+    clean === "clientmobileno" ||
+    clean === "clientmobile" ||
+    clean === "mobile" ||
+    clean === "loginmobilenumber"
+  ) {
+    return "Client_MobileNo";
+  }
+  // 4. Amount vs TotalAmount
+  if (
+    clean === "amount" ||
+    clean === "totalamount" ||
+    clean === "volume" ||
+    clean === "volumeamount" ||
+    clean === "rechargeamount"
+  ) {
+    return "Amount";
+  }
+  // 5. Commission & Share fields
+  if (
+    clean === "commissionamount" ||
+    clean === "commission" ||
+    clean === "retailercommission"
+  ) {
+    return "CommissionAmount";
+  }
+  if (
+    clean === "atishaycommission" ||
+    clean === "atishayincome" ||
+    clean === "atishayshareamt" ||
+    clean === "atishayshare"
+  ) {
+    return "AtishayShareAmt";
+  }
+  if (
+    clean === "rislshareamt" ||
+    clean === "rislshare" ||
+    clean === "rislincome"
+  ) {
+    return "RISLShareAmt";
+  }
+  // 6. Reference IDs: SysReferenceId vs ReferanceTransctionID
+  if (
+    clean === "sysreferenceid" ||
+    clean === "referancetransctionid" ||
+    clean === "referencetransactionid" ||
+    clean === "reftxnid" ||
+    clean === "receiptid" ||
+    clean === "orderid"
+  ) {
+    return "ReferenceTransactionID";
+  }
+  // 7. Status fields (TransactionStatus vs RecordStatus vs HierarchyStatus)
+  if (clean === "transactionstatus" || clean === "txnstatus") {
+    return "TransactionStatus";
+  }
+  if (clean === "recordstatus") {
+    return "RecordStatus";
+  }
+  if (clean === "hierarchystatus") {
+    return "HierarchyStatus";
+  }
+  // 8. Other standard fields
+  if (
+    clean === "totalnumberoftransaction" ||
+    clean === "txncount" ||
+    clean === "count" ||
+    clean === "txns"
+  ) {
+    return "TotalNumberoftransaction";
+  }
+  if (
+    clean === "kioskcode" ||
+    clean === "kioskid" ||
+    clean === "agentcode" ||
+    clean === "clientid"
+  ) {
+    return "KIOSKCODE";
+  }
+  if (
+    clean === "clientname" ||
+    clean === "name" ||
+    clean === "customername" ||
+    clean === "merchantname"
+  ) {
+    return "Client_Name";
+  }
+  if (clean === "parentname" || clean === "parent") {
+    return "Parent_Name";
+  }
+  if (clean === "state" || clean === "statename") {
+    return "State";
+  }
+  if (clean === "discountamt" || clean === "discount") {
+    return "DiscountAmt";
+  }
+  if (clean === "response" || clean === "responsecode") {
+    return "Response";
+  }
+  if (clean === "reason" || clean === "failurereason") {
+    return "Reason";
+  }
+  if (clean === "refunded" || clean === "isrefunded") {
+    return "Refunded";
+  }
+
+  return String(h).trim();
+}
+
+/**
  * EMITRA MOBILE APP (RISLMOBILEAPP) HANDLER:
- * Filters strictly only 'Success' transaction records
+ * 1. Filters strictly where TransactionStatus === 'Success'
+ * 2. Normalizes column headers to remove duplicates (e.g. ServiceType -> Service Name,
+ *    TransactionDate -> TransactionDateTime, TotalAmount -> Amount, SysReferenceId -> ReferenceTransactionID)
  */
 function filterEmitraMobileAppSuccessRows(rows) {
   if (!rows || rows.length <= 1) return rows;
@@ -201,20 +385,34 @@ function filterEmitraMobileAppSuccessRows(rows) {
     String(x).trim().toLowerCase().replace(/[^a-z0-9]/g, "")
   );
 
-  const stIdx = h.findIndex((col) =>
-    /^(rechargestatus|paymentstatus|transactionstatus|status|recordstatus|responsestatus|txnstatus|statuscode)$/.test(col) ||
-    col.includes("status")
-  );
+  // Strictly prioritize TransactionStatus over RecordStatus / HierarchyStatus
+  let txnStatusIdx = h.findIndex((col) => col === "transactionstatus");
+  if (txnStatusIdx === -1) {
+    txnStatusIdx = h.findIndex((col) => /^(transactionstatus|txnstatus)$/.test(col));
+  }
+  if (txnStatusIdx === -1) {
+    txnStatusIdx = h.findIndex((col) =>
+      /^(rechargestatus|paymentstatus|status)$/.test(col)
+    );
+  }
+  if (txnStatusIdx === -1) {
+    txnStatusIdx = h.findIndex((col) =>
+      /^(recordstatus|responsestatus|statuscode)$/.test(col) || col.includes("status")
+    );
+  }
 
-  if (stIdx === -1) {
+  if (txnStatusIdx === -1) {
     Logger.log("[RISLMOBILEAPP] No status column found in headers.");
     return rows;
   }
 
-  const result = [rows[0]]; // Retain headers
+  // Normalize header names to standard CRM canonical names
+  const normalizedHeaderRow = rows[0].map((hdr) => normalizeMasterHeader(hdr));
+
+  const result = [normalizedHeaderRow];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
-    const statusVal = r[stIdx] ? String(r[stIdx]).trim().toLowerCase() : "";
+    const statusVal = r[txnStatusIdx] ? String(r[txnStatusIdx]).trim().toLowerCase() : "";
     if (
       statusVal === "success" ||
       statusVal === "successful" ||
@@ -226,7 +424,7 @@ function filterEmitraMobileAppSuccessRows(rows) {
     }
   }
 
-  Logger.log(`[RISLMOBILEAPP] Filtered Success records: ${result.length - 1} of ${rows.length - 1}`);
+  Logger.log(`[RISLMOBILEAPP] Filtered Success records (TransactionStatus): ${result.length - 1} of ${rows.length - 1}`);
   return result;
 }
 
@@ -358,7 +556,7 @@ function updateAllServicesInMasterSheet(customFromDate, customToDate) {
   const toDate = customToDate || CONFIG.TO_DATE;
 
   const serviceResults = [];
-  let masterHeaders = ["Service Name"];
+  const masterHeaders = [...CANONICAL_MASTER_HEADERS];
   let totalRecords = 0;
   let summary = [];
 
@@ -383,16 +581,30 @@ function updateAllServicesInMasterSheet(customFromDate, customToDate) {
 
       // Detect Client_Name and Mobile indices in this service
       const clientNameIdx = headers.findIndex((h) =>
-        /^(clientname|name)/i.test(h.replace(/[^a-z0-9]/gi, "")),
+        /^(clientname|name|customername|merchantname)/i.test(h.replace(/[^a-z0-9]/gi, "")),
       );
       const mobileIdx = headers.findIndex((h) =>
         /^(clientmobileno|mobile)/i.test(h.replace(/[^a-z0-9]/gi, "")),
       );
-      const statusIdx = headers.findIndex((h) =>
-        /^(rechargestatus|paymentstatus|transactionstatus|status|recordstatus|responsestatus|txnstatus)/i.test(
-          h.replace(/[^a-z0-9]/gi, "")
-        ),
+
+      // Prioritize TransactionStatus for RISLMOBILEAPP
+      let txnStatusIdx = headers.findIndex((h) =>
+        /^transactionstatus$/i.test(h.replace(/[^a-z0-9]/gi, ""))
       );
+      if (txnStatusIdx === -1) {
+        txnStatusIdx = headers.findIndex((h) =>
+          /^(transactionstatus|txnstatus|rechargestatus|paymentstatus|status)/i.test(
+            h.replace(/[^a-z0-9]/gi, "")
+          )
+        );
+      }
+      if (txnStatusIdx === -1) {
+        txnStatusIdx = headers.findIndex((h) =>
+          /^(recordstatus|responsestatus|statuscode)/i.test(
+            h.replace(/[^a-z0-9]/gi, "")
+          )
+        );
+      }
 
       // Filter out internal Payment Gateway User & non-Success records for Emitra Mobile App
       const isMobileApp =
@@ -404,8 +616,8 @@ function updateAllServicesInMasterSheet(customFromDate, customToDate) {
         const rowMobile = mobileIdx !== -1 ? row[mobileIdx] : "";
         if (isPaymentGatewayUser(rowName, rowMobile)) return false;
 
-        if (isMobileApp && statusIdx !== -1) {
-          const rowStatus = String(row[statusIdx] || "").trim().toLowerCase();
+        if (isMobileApp && txnStatusIdx !== -1) {
+          const rowStatus = String(row[txnStatusIdx] || "").trim().toLowerCase();
           if (
             rowStatus !== "success" &&
             rowStatus !== "successful" &&
@@ -419,9 +631,11 @@ function updateAllServicesInMasterSheet(customFromDate, customToDate) {
         return true;
       });
 
+      // If service returns any novel unmapped column, append at the end
       headers.forEach((h) => {
-        if (!masterHeaders.includes(h)) {
-          masterHeaders.push(h);
+        const canonical = normalizeMasterHeader(h);
+        if (!masterHeaders.includes(canonical)) {
+          masterHeaders.push(canonical);
         }
       });
 
@@ -466,10 +680,14 @@ function updateAllServicesInMasterSheet(customFromDate, customToDate) {
       const newRow = new Array(masterHeaders.length).fill("");
       newRow[0] = serviceName;
 
-      itemHeaders.forEach((hName, colIdx) => {
-        const targetColIdx = headerIndexMap[hName];
+      itemHeaders.forEach((rawH, colIdx) => {
+        const canonH = normalizeMasterHeader(rawH);
+        const targetColIdx = headerIndexMap[canonH];
         if (targetColIdx !== undefined && row[colIdx] !== undefined) {
-          newRow[targetColIdx] = row[colIdx];
+          const val = row[colIdx];
+          if (newRow[targetColIdx] === "" || (val !== "" && val !== null && val !== undefined)) {
+            newRow[targetColIdx] = val;
+          }
         }
       });
 
@@ -528,34 +746,47 @@ function parseSheetRows(sheet, defaultServiceName) {
   );
   const svcIdx = rawHeaders.indexOf("servicename");
   const dateIdx = rawHeaders.findIndex((h) =>
-    /^(transactiondatetime|txndatetime|txndate|date)/.test(h),
+    /^(transactiondatetime|transactiondate|txndatetime|txndate|date|rechargedate)/.test(h),
   );
   const cntIdx = rawHeaders.findIndex((h) =>
     /^(totalnumberoftransaction|count|txns|txncount)/.test(h),
   );
   const amtIdx = rawHeaders.findIndex((h) =>
-    /^(amount|totalamount|volume|volumeamount)/.test(h),
+    /^(amount|totalamount|volume|volumeamount|rechargeamount)/.test(h),
   );
   const commIdx = rawHeaders.findIndex((h) =>
-    /^(commissionamount|commission|commissionrevenue)/.test(h),
+    /^(commissionamount|commission|commissionrevenue|retailercommission)/.test(h),
   );
   const kioskIdx = rawHeaders.findIndex((h) =>
     /^(kioskcode|kioskid|agentcode|clientid)/.test(h),
   );
   const clientNameIdx = rawHeaders.findIndex((h) =>
-    /^(clientname|name)/.test(h),
+    /^(clientname|name|customername|merchantname)/.test(h),
   );
   const mobileIdx = rawHeaders.findIndex((h) =>
-    /^(clientmobileno|mobile)/.test(h),
+    /^(clientmobileno|mobile|loginmobilenumber)/.test(h),
   );
   const pNameIdx = rawHeaders.findIndex((h) => /^(parentname|parent)/.test(h));
   const pMobIdx = rawHeaders.findIndex((h) =>
-    /^(parentmobileno|parentmobile)/.test(h),
+    /^(parentmobileno|parentmobile|rechargenumber)/.test(h),
   );
   const stateIdx = rawHeaders.findIndex((h) => /^(state|statename)/.test(h));
-  const statusIdx = rawHeaders.findIndex((h) =>
-    /^(rechargestatus|paymentstatus|transactionstatus|recordstatus|status|responsestatus|txnstatus|statuscode)/.test(h)
-  );
+
+  // Prioritize TransactionStatus over RecordStatus / HierarchyStatus
+  let txnStatusIdx = rawHeaders.findIndex((h) => h === "transactionstatus");
+  if (txnStatusIdx === -1) {
+    txnStatusIdx = rawHeaders.findIndex((h) => /^(transactionstatus|txnstatus)$/.test(h));
+  }
+  if (txnStatusIdx === -1) {
+    txnStatusIdx = rawHeaders.findIndex((h) =>
+      /^(rechargestatus|paymentstatus|status)$/.test(h)
+    );
+  }
+  if (txnStatusIdx === -1) {
+    txnStatusIdx = rawHeaders.findIndex((h) =>
+      /^(recordstatus|responsestatus|statuscode)$/.test(h) || h.includes("status")
+    );
+  }
 
   const rows = [];
   for (let i = 1; i < values.length; i++) {
@@ -594,7 +825,7 @@ function parseSheetRows(sheet, defaultServiceName) {
         ? String(r[stateIdx]).trim()
         : "Rajasthan, India";
     const statusVal =
-      statusIdx !== -1 && r[statusIdx] ? String(r[statusIdx]).trim() : "Success";
+      txnStatusIdx !== -1 && r[txnStatusIdx] ? String(r[txnStatusIdx]).trim() : "Success";
 
     // Strictly skip internal Payment Gateway user
     if (isPaymentGatewayUser(clientName, mobile)) {
@@ -683,23 +914,23 @@ function syncClientsFromMasterData(ss, finalMasterData) {
   );
   const svcIdx = rawHeaders.indexOf("servicename");
   const dateIdx = rawHeaders.findIndex((h) =>
-    /^(transactiondatetime|txndatetime|txndate|date)/.test(h),
+    /^(transactiondatetime|transactiondate|txndatetime|txndate|date)/.test(h),
   );
   const kioskIdx = rawHeaders.findIndex((h) =>
     /^(kioskcode|kioskid|agentcode|clientid)/.test(h),
   );
   const clientNameIdx = rawHeaders.findIndex((h) =>
-    /^(clientname|name)/.test(h),
+    /^(clientname|name|customername|merchantname)/.test(h),
   );
   const mobileIdx = rawHeaders.findIndex((h) =>
-    /^(clientmobileno|mobile)/.test(h),
+    /^(clientmobileno|mobile|loginmobilenumber)/.test(h),
   );
   const pNameIdx = rawHeaders.findIndex((h) => /^(parentname|parent)/.test(h));
   const pMobIdx = rawHeaders.findIndex((h) =>
-    /^(parentmobileno|parentmobile)/.test(h),
+    /^(parentmobileno|parentmobile|rechargenumber)/.test(h),
   );
   const amtIdx = rawHeaders.findIndex((h) =>
-    /^(amount|totalamount|volume)/.test(h),
+    /^(amount|totalamount|volume|volumeamount)/.test(h),
   );
   const stateIdx = rawHeaders.findIndex((h) => /^(state|statename)/.test(h));
 
@@ -2255,17 +2486,9 @@ function setupDatabase() {
 function ensureSheetsExist(ss) {
   let masterSheet = getOrCreateSheet(ss, TABS.MASTER_REPORT);
   if (masterSheet.getLastRow() === 0) {
-    masterSheet.appendRow([
-      "Service Name",
-      "TransactionDateTime",
-      "TotalNumberoftransaction",
-      "Client_Name",
-      "Client_MobileNo",
-      "Amount",
-      "State",
-    ]);
+    masterSheet.appendRow(CANONICAL_MASTER_HEADERS);
     masterSheet
-      .getRange(1, 1, 1, 7)
+      .getRange(1, 1, 1, CANONICAL_MASTER_HEADERS.length)
       .setFontWeight("bold")
       .setBackground("#0f172a")
       .setFontColor("#ffffff");
