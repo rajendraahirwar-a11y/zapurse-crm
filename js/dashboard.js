@@ -134,25 +134,33 @@ const Dashboard = {
     const formatRupee = (num) => '₹' + Number(num || 0).toLocaleString('en-IN');
     const formatCount = (num) => Number(num || 0).toLocaleString('en-IN');
 
-    // Yesterday
-    document.getElementById('kpi-yesterday-vol').textContent = formatRupee(kpis.yesterday?.volume);
-    document.getElementById('kpi-yesterday-count').textContent = formatCount(kpis.yesterday?.count);
+    // Update Header Followups Quick Action Badge
+    const headerFollow = document.getElementById('header-followups-count');
+    if (headerFollow) headerFollow.textContent = formatCount(kpis.todayFollowups);
+
+    // Optional KPI elements (if present in DOM)
+    const elYVol = document.getElementById('kpi-yesterday-vol');
+    if (elYVol) elYVol.textContent = formatRupee(kpis.yesterday?.volume);
+    const elYCount = document.getElementById('kpi-yesterday-count');
+    if (elYCount) elYCount.textContent = formatCount(kpis.yesterday?.count);
     const kpiYDate = document.getElementById('kpi-yesterday-date');
     if (kpiYDate && (kpis.yesterday?.displayDate || this.systemYesterdayDate)) {
       const dStr = kpis.yesterday?.displayDate || this.formatDisplayDate(this.systemYesterdayDate);
       kpiYDate.textContent = `Date: ${dStr}`;
     }
 
-    // Monthly
-    document.getElementById('kpi-monthly-vol').textContent = formatRupee(kpis.monthly?.volume);
-    document.getElementById('kpi-monthly-count').textContent = formatCount(kpis.monthly?.count);
+    const elMVol = document.getElementById('kpi-monthly-vol');
+    if (elMVol) elMVol.textContent = formatRupee(kpis.monthly?.volume);
+    const elMCount = document.getElementById('kpi-monthly-count');
+    if (elMCount) elMCount.textContent = formatCount(kpis.monthly?.count);
 
-    // Yearly
-    document.getElementById('kpi-yearly-vol').textContent = formatRupee(kpis.yearly?.volume);
-    document.getElementById('kpi-yearly-count').textContent = formatCount(kpis.yearly?.count);
+    const elYrVol = document.getElementById('kpi-yearly-vol');
+    if (elYrVol) elYrVol.textContent = formatRupee(kpis.yearly?.volume);
+    const elYrCount = document.getElementById('kpi-yearly-count');
+    if (elYrCount) elYrCount.textContent = formatCount(kpis.yearly?.count);
 
-    // Today's Follow-ups
-    document.getElementById('kpi-today-followups').textContent = formatCount(kpis.todayFollowups);
+    const elFollow = document.getElementById('kpi-today-followups');
+    if (elFollow) elFollow.textContent = formatCount(kpis.todayFollowups);
   },
 
   renderServicesMatrix(matrix, total, yesterdayKpi) {
