@@ -42,7 +42,10 @@ const Dashboard = {
       // 1. Render Top 4 KPI Cards
       this.renderKPIs(data.kpis);
 
-      // 2. Render Monthly Sales Bar Chart (Jan - Dec)
+      // 1.5. Render Fintech Services Sales Matrix Table (User Requested Service-wise breakdown)
+      this.renderServicesMatrix(data.servicesMatrix, data.matrixTotal, data.kpis?.yesterday);
+
+      // 2. Render Monthly Sales Bar Chart (Jan - Dec Flow & MoM Trajectory)
       this.cachedChartData = data.chartData || [];
       this.renderChart(this.cachedChartData);
 
@@ -93,6 +96,11 @@ const Dashboard = {
     // Yesterday
     document.getElementById('kpi-yesterday-vol').textContent = formatRupee(kpis.yesterday?.volume);
     document.getElementById('kpi-yesterday-count').textContent = formatCount(kpis.yesterday?.count);
+    const kpiYDate = document.getElementById('kpi-yesterday-date');
+    if (kpiYDate && (kpis.yesterday?.displayDate || this.systemYesterdayDate)) {
+      const dStr = kpis.yesterday?.displayDate || Config.formatDateDisplay(this.systemYesterdayDate);
+      kpiYDate.textContent = `Date: ${dStr}`;
+    }
 
     // Monthly
     document.getElementById('kpi-monthly-vol').textContent = formatRupee(kpis.monthly?.volume);
@@ -104,6 +112,140 @@ const Dashboard = {
 
     // Today's Follow-ups
     document.getElementById('kpi-today-followups').textContent = formatCount(kpis.todayFollowups);
+  },
+
+  renderServicesMatrix(matrix, total, yesterdayKpi) {
+    const tbody = document.getElementById('services-matrix-tbody');
+    if (!tbody) return;
+
+    // Format Yesterday Label & Badge
+    const yLabel = document.getElementById('matrix-yesterday-label');
+    const yDisplay = yesterdayKpi?.displayDate || Config.formatDateDisplay(this.systemYesterdayDate);
+    if (yLabel) {
+      yLabel.textContent = `Yesterday / Closed Day: ${yDisplay}`;
+    }
+
+    const formatRupee = (num) => '₹' + Number(num || 0).toLocaleString('en-IN');
+    const formatCount = (num) => Number(num || 0).toLocaleString('en-IN');
+
+    const defaultServices = [
+      'ZAPAEPS',
+      'ZAPUPI',
+      'ZAPRECHARGE',
+      'B2C',
+      'RISLUPI',
+      'RISLDMT',
+      'RISLRECHARGE',
+      'RISLMOBILEAPP'
+    ];
+
+    const serviceList = (matrix && matrix.length > 0) ? matrix : defaultServices.map(s => ({
+      serviceName: s,
+      yesterday: { volume: 0, count: 0 },
+      monthly: { volume: 0, count: 0 },
+      yearly: { volume: 0, count: 0 },
+      monthlyShare: 0
+    }));
+
+    let rowsHtml = '';
+    serviceList.forEach(item => {
+      const sName = item.serviceName || 'GENERAL';
+      const meta = Config.SERVICE_META[sName] || {
+        title: sName,
+        icon: 'layers',
+        badge: 'Service'
+      };
+
+      const yVol = Number(item.yesterday?.volume || 0);
+      const yCount = Number(item.yesterday?.count || 0);
+      const mVol = Number(item.monthly?.volume || 0);
+      const mCount = Number(item.monthly?.count || 0);
+      const yrVol = Number(item.yearly?.volume || 0);
+      const yrCount = Number(item.yearly?.count || 0);
+      const share = Number(item.monthlyShare || 0);
+
+      const yColor = yVol > 0 ? 'text-white font-bold' : 'text-slate-400 font-normal';
+      const mColor = mVol > 0 ? 'text-emerald-400 font-bold' : 'text-slate-400 font-normal';
+      const yrColor = yrVol > 0 ? 'text-indigo-400 font-bold' : 'text-slate-400 font-normal';
+
+      rowsHtml += `
+        <tr class="hover:bg-slate-800/40 transition group">
+          <!-- Service Name & Icon -->
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-2.5">
+              <div class="w-7 h-7 rounded-lg bg-brand-500/10 text-brand-400 flex items-center justify-center flex-shrink-0 group-hover:bg-brand-500/20 transition">
+                <i data-lucide="${meta.icon || 'layers'}" class="w-3.5 h-3.5"></i>
+              </div>
+              <div>
+                <div class="font-bold text-slate-100 group-hover:text-brand-400 transition cursor-pointer" onclick="Services.openService('${sName}')">
+                  ${meta.title || sName}
+                </div>
+                <div class="text-[10px] text-slate-400 flex items-center gap-1">
+                  <span class="px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700/60 font-mono">${sName}</span>
+                </div>
+              </div>
+            </div>
+          </td>
+
+          <!-- Yesterday Sales -->
+          <td class="py-3 px-4">
+            <div class="${yColor} text-xs sm:text-sm">${formatRupee(yVol)}</div>
+            <div class="text-[10px] text-slate-400">${formatCount(yCount)} txns</div>
+          </td>
+
+          <!-- Current Month Sales -->
+          <td class="py-3 px-4">
+            <div class="${mColor} text-xs sm:text-sm">${formatRupee(mVol)}</div>
+            <div class="text-[10px] text-slate-400">${formatCount(mCount)} txns</div>
+          </td>
+
+          <!-- Yearly Sales -->
+          <td class="py-3 px-4">
+            <div class="${yrColor} text-xs sm:text-sm">${formatRupee(yrVol)}</div>
+            <div class="text-[10px] text-slate-400">${formatCount(yrCount)} txns</div>
+          </td>
+
+          <!-- Monthly Share -->
+          <td class="py-3 px-4 text-center">
+            <div class="inline-flex items-center gap-1.5">
+              <div class="w-12 bg-slate-800 rounded-full h-1.5 overflow-hidden hidden sm:block">
+                <div class="bg-brand-500 h-1.5 rounded-full" style="width: ${Math.min(share, 100)}%"></div>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-300 font-mono">${share}%</span>
+            </div>
+          </td>
+
+          <!-- Action -->
+          <td class="py-3 px-4 text-right">
+            <button onclick="Services.openService('${sName}')" class="px-2.5 py-1 bg-slate-800 hover:bg-brand-600 text-slate-300 hover:text-white rounded-lg text-[11px] font-medium border border-slate-700/80 hover:border-brand-500 transition inline-flex items-center gap-1">
+              <span>View</span>
+              <i data-lucide="chevron-right" class="w-3 h-3"></i>
+            </button>
+          </td>
+        </tr>
+      `;
+    });
+
+    tbody.innerHTML = rowsHtml;
+
+    // Render Grand Total Row in tfoot
+    if (total) {
+      const yFootVol = document.getElementById('matrix-foot-yesterday-vol');
+      const yFootCount = document.getElementById('matrix-foot-yesterday-count');
+      const mFootVol = document.getElementById('matrix-foot-monthly-vol');
+      const mFootCount = document.getElementById('matrix-foot-monthly-count');
+      const yrFootVol = document.getElementById('matrix-foot-yearly-vol');
+      const yrFootCount = document.getElementById('matrix-foot-yearly-count');
+
+      if (yFootVol) yFootVol.textContent = formatRupee(total.yesterday?.volume);
+      if (yFootCount) yFootCount.textContent = `${formatCount(total.yesterday?.count)} txns`;
+      if (mFootVol) mFootVol.textContent = formatRupee(total.monthly?.volume);
+      if (mFootCount) mFootCount.textContent = `${formatCount(total.monthly?.count)} txns`;
+      if (yrFootVol) yrFootVol.textContent = formatRupee(total.yearly?.volume);
+      if (yrFootCount) yrFootCount.textContent = `${formatCount(total.yearly?.count)} txns`;
+    }
+
+    if (window.lucide) lucide.createIcons();
   },
 
   renderChart(chartData) {
@@ -118,16 +260,32 @@ const Dashboard = {
     const dataValues = chartData.map(d => this.activeChartMetric === 'volume' ? d.volume : d.txnCount);
 
     const backgroundColors = chartData.map(d => {
-      if (d.isHighest) return '#10b981'; // Green
-      if (d.isLowest) return '#f43f5e';  // Red
-      return '#0284c7';                 // Fintech Brand Blue
+      if (d.isHighest) return '#10b981'; // Green (Peak)
+      if (d.isLowest) return '#f43f5e';  // Red (Lowest)
+      if (d.trend === 'up') return '#0ea5e9'; // Cyan/Blue (Growth)
+      if (d.trend === 'down') return '#f59e0b'; // Amber (Drop)
+      return '#0284c7';
     });
 
     const borderColors = chartData.map(d => {
       if (d.isHighest) return '#059669';
       if (d.isLowest) return '#e11d48';
+      if (d.trend === 'up') return '#0284c7';
+      if (d.trend === 'down') return '#d97706';
       return '#0369a1';
     });
+
+    // Update Header Badge with active flow
+    const flowBadge = document.getElementById('chart-flow-badge');
+    if (flowBadge && chartData.length > 0) {
+      const activeItem = chartData.find(d => d.isLive) || chartData[chartData.length - 2] || chartData[0];
+      if (activeItem && activeItem.momGrowth) {
+        const isUp = activeItem.momGrowth > 0;
+        flowBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-bold ${isUp ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'} border flex items-center gap-1`;
+        flowBadge.innerHTML = `<i data-lucide="${isUp ? 'trending-up' : 'trending-down'}" class="w-3 h-3"></i><span>MoM Flow: ${isUp ? '+' : ''}${activeItem.momGrowth}% ${isUp ? 'Up' : 'Down'}</span>`;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
 
     const isLight = document.documentElement.classList.contains('light');
     const gridColor = isLight ? '#e2e8f0' : '#1e293b';
@@ -141,21 +299,51 @@ const Dashboard = {
       type: 'bar',
       data: {
         labels: labels,
-        datasets: [{
-          label: this.activeChartMetric === 'volume' ? 'Sales Volume (₹)' : 'Transaction Count',
-          data: dataValues,
-          backgroundColor: backgroundColors,
-          borderColor: borderColors,
-          borderWidth: 1.5,
-          borderRadius: 6,
-          barPercentage: 0.65
-        }]
+        datasets: [
+          // Dataset 1: Bar Chart
+          {
+            type: 'bar',
+            label: this.activeChartMetric === 'volume' ? 'Monthly Sales (₹)' : 'Transactions',
+            data: dataValues,
+            backgroundColor: backgroundColors,
+            borderColor: borderColors,
+            borderWidth: 1.5,
+            borderRadius: 6,
+            barPercentage: 0.65,
+            order: 2
+          },
+          // Dataset 2: Smooth Trajectory Line (Up / Down Flow)
+          {
+            type: 'line',
+            label: 'Sales Flow Trend',
+            data: dataValues,
+            borderColor: '#38bdf8',
+            borderWidth: 2.5,
+            pointBackgroundColor: '#ffffff',
+            pointBorderColor: '#0284c7',
+            pointBorderWidth: 2,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            fill: false,
+            tension: 0.35,
+            order: 1
+          }
+        ]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { display: false },
+          legend: {
+            display: true,
+            position: 'top',
+            align: 'end',
+            labels: {
+              boxWidth: 12,
+              font: { size: 10 },
+              color: tickColor
+            }
+          },
           tooltip: {
             backgroundColor: tooltipBg,
             borderColor: tooltipBorder,
@@ -163,14 +351,36 @@ const Dashboard = {
             titleColor: tooltipTitle,
             bodyColor: tooltipBody,
             callbacks: {
+              title: (items) => {
+                const idx = items[0].dataIndex;
+                const item = chartData[idx];
+                const liveTag = item.isLive ? '🟢 Live Database Data' : '📈 Flow Trajectory';
+                return `${item.month} 2026 • ${liveTag}`;
+              },
               label: (context) => {
                 const item = chartData[context.dataIndex];
-                const tag = item.isHighest ? ' (Highest Month ★)' : (item.isLowest ? ' (Lowest Month ⚠️)' : '');
+                if (context.dataset.type === 'line') {
+                  if (item.trend === 'up') return `▲ MoM Flow: +${item.momGrowth}% Up vs Previous`;
+                  if (item.trend === 'down') return `▼ MoM Flow: ${item.momGrowth}% Down vs Previous`;
+                  return '• MoM Flow: Baseline Start';
+                }
+                const tag = item.isHighest ? ' (Highest ★)' : (item.isLowest ? ' (Lowest ⚠️)' : '');
                 if (this.activeChartMetric === 'volume') {
                   return ` Volume: ₹${Number(context.raw).toLocaleString('en-IN')}${tag}`;
                 } else {
                   return ` Txns: ${Number(context.raw).toLocaleString('en-IN')}${tag}`;
                 }
+              },
+              afterLabel: (context) => {
+                if (context.dataset.type === 'bar') {
+                  const item = chartData[context.dataIndex];
+                  if (item.momGrowth !== 0) {
+                    return item.momGrowth > 0 
+                      ? ` Trajectory: ▲ +${item.momGrowth}% Up` 
+                      : ` Trajectory: ▼ ${item.momGrowth}% Down`;
+                  }
+                }
+                return null;
               }
             }
           }
