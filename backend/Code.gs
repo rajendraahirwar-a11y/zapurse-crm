@@ -793,7 +793,12 @@ function parseSheetRows(sheet, defaultServiceName) {
       .toLowerCase()
       .replace(/[^a-z0-9]/g, ""),
   );
-  const svcIdx = rawHeaders.indexOf("servicename");
+  let svcIdx = rawHeaders.indexOf("servicename");
+  if (svcIdx === -1) {
+    svcIdx = rawHeaders.findIndex((h) =>
+      /^(servicename|servicetype|service|services|servicesname)$/.test(h),
+    );
+  }
   const dateIdx = rawHeaders.findIndex((h) =>
     /^(transactiondatetime|transactiondate|txndatetime|txndate|date|rechargedate)/.test(h),
   );
@@ -844,6 +849,17 @@ function parseSheetRows(sheet, defaultServiceName) {
       svcIdx !== -1 && r[svcIdx]
         ? String(r[svcIdx]).trim()
         : defaultServiceName;
+
+    if (sName) {
+      const cleanS = String(sName).toUpperCase().replace(/[^A-Z0-9]/g, "");
+      for (let sIdx = 0; sIdx < CONFIG.SERVICE_TYPES.length; sIdx++) {
+        const standardS = CONFIG.SERVICE_TYPES[sIdx];
+        if (cleanS === standardS.toUpperCase().replace(/[^A-Z0-9]/g, "")) {
+          sName = standardS;
+          break;
+        }
+      }
+    }
     const dateRaw = dateIdx !== -1 ? r[dateIdx] : "";
     const isoDateStr = normalizeDateString(dateRaw);
     const displayDate = formatTransactionDate(dateRaw);
@@ -963,7 +979,12 @@ function syncClientsFromMasterData(ss, finalMasterData) {
       .toLowerCase()
       .replace(/[^a-z0-9]/g, ""),
   );
-  const svcIdx = rawHeaders.indexOf("servicename");
+  let svcIdx = rawHeaders.indexOf("servicename");
+  if (svcIdx === -1) {
+    svcIdx = rawHeaders.findIndex((h) =>
+      /^(servicename|servicetype|service|services|servicesname)$/.test(h),
+    );
+  }
   const dateIdx = rawHeaders.findIndex((h) =>
     /^(transactiondatetime|transactiondate|txndatetime|txndate|date)/.test(h),
   );
@@ -1595,7 +1616,14 @@ function getInitialDataHandler(params) {
   // Fast Loop over parsed Sales Data
   for (let i = 0; i < allSales.length; i++) {
     const s = allSales[i];
-    const sName = (s.serviceName || "GENERAL").toUpperCase().trim();
+    let sName = (s.serviceName || "GENERAL").toUpperCase().trim();
+    const cleanS = sName.replace(/[^A-Z0-9]/g, "");
+    for (let c = 0; c < standardServices.length; c++) {
+      if (cleanS === standardServices[c].toUpperCase().replace(/[^A-Z0-9]/g, "")) {
+        sName = standardServices[c];
+        break;
+      }
+    }
     if (!serviceMatrixMap[sName]) {
       serviceMatrixMap[sName] = {
         serviceName: sName,
@@ -1844,7 +1872,7 @@ function getInitialDataHandler(params) {
  */
 function getServiceDataHandler(serviceName, fromDate, toDate) {
   if (!serviceName) return { error: "serviceName required" };
-  const targetService = String(serviceName).trim().toUpperCase();
+  const targetClean = String(serviceName).toUpperCase().replace(/[^A-Z0-9]/g, "");
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const allSales = getMasterSalesData(ss);
@@ -1859,17 +1887,17 @@ function getServiceDataHandler(serviceName, fromDate, toDate) {
 
   for (let i = 0; i < allSales.length; i++) {
     const s = allSales[i];
-    const rowSvc = s.serviceName.toUpperCase();
-    if (rowSvc !== targetService && targetService !== "ALL") {
+    const rowClean = String(s.serviceName || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (rowClean !== targetClean && targetClean !== "ALL") {
       continue;
     }
 
     // Strictly filter Success records for Emitra Mobile App
     if (
-      targetService.includes("MOBILEAPP") ||
-      targetService.includes("EMITRA") ||
-      rowSvc.includes("MOBILEAPP") ||
-      rowSvc.includes("EMITRA")
+      targetClean.includes("MOBILEAPP") ||
+      targetClean.includes("EMITRA") ||
+      rowClean.includes("MOBILEAPP") ||
+      rowClean.includes("EMITRA")
     ) {
       if (s.status) {
         const sLower = String(s.status).trim().toLowerCase();
@@ -1931,6 +1959,7 @@ function getServiceDataHandler(serviceName, fromDate, toDate) {
     .slice(0, 5);
 
   const latestTxns = transactions.slice(-500).reverse();
+  const availableDates = [...new Set(transactions.map(function (t) { return t.isoDate; }).filter(Boolean))].sort().reverse();
 
   return {
     serviceName: serviceName,
@@ -1940,6 +1969,7 @@ function getServiceDataHandler(serviceName, fromDate, toDate) {
     totalTxnCount: totalTxnCount,
     topMerchants: topMerchants,
     bottomMerchants: bottomMerchants,
+    availableDates: availableDates,
     transactions: latestTxns,
   };
 }

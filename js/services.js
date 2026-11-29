@@ -8,14 +8,19 @@ const Services = {
   currentService: '',
   allServiceSales: [],
   filteredServiceSales: [],
-  activeDateFilter: 'yesterday', // 'yesterday' (Default as per user requirement) | 'today' | '7days' | 'custom' | 'all'
+  activeDateFilter: 'yesterday', // 'yesterday' (Default) | 'today' | '7days' | 'custom' | 'all'
   systemYesterdayDate: '',
   systemTodayDate: '',
   customFromDate: '',
   customToDate: '',
 
+  cleanSvc(s) {
+    return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  },
+
   async openService(serviceName) {
     this.currentService = serviceName;
+    const targetClean = this.cleanSvc(serviceName);
     App.switchView('services');
 
     // Update bottom nav active state if on mobile
@@ -47,7 +52,7 @@ const Services = {
     const pad = (n) => String(n).padStart(2, '0');
     this.systemTodayDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 
-    // Reuse closed business date from Dashboard if available
+    // Default to closed business date from Dashboard if available
     if (window.Dashboard && Dashboard.systemYesterdayDate) {
       this.systemYesterdayDate = Dashboard.systemYesterdayDate;
     } else {
@@ -56,35 +61,84 @@ const Services = {
       this.systemYesterdayDate = `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
     }
 
-    // ⚡ ZERO-LATENCY PRE-RENDER: If Dashboard already loaded sales in memory, render immediately!
+    // Elements
+    const volElem = document.getElementById('service-view-total-vol');
+    const txnsElem = document.getElementById('service-view-total-txns');
+    const tbody = document.getElementById('service-sales-tbody');
+    const topContainer = document.getElementById('service-top-merchants');
+    const bottomContainer = document.getElementById('service-bottom-merchants');
+
+    // ⚡ ZERO-LATENCY PRE-RENDER: Check cache sources (Dashboard, Memory, SessionStorage)
     let hasPreRendered = false;
+    let cachedSales = [];
     if (window.Dashboard && Array.isArray(Dashboard.allSalesData) && Dashboard.allSalesData.length > 0) {
-      const immediateSales = Dashboard.allSalesData.filter(s => {
+      cachedSales = Dashboard.allSalesData;
+    } else if (window.Api && Api._cache && Api._cache['getInitialData'] && Array.isArray(Api._cache['getInitialData'].recentSales)) {
+      cachedSales = Api._cache['getInitialData'].recentSales;
+    } else {
+      try {
+        const stored = sessionStorage.getItem('zap_cache_getInitialData');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed && parsed.data && Array.isArray(parsed.data.recentSales)) {
+            cachedSales = parsed.data.recentSales;
+          }
+        }
+      } catch (e) {}
+    }
+
+    if (cachedSales.length > 0) {
+      const immediateSales = cachedSales.filter(s => {
         if (Config.isPaymentGatewayUser(s.clientName, s.mobile)) return false;
-        const svc = String(s.serviceName || serviceName || '').toUpperCase();
+        const svc = this.cleanSvc(s.serviceName || serviceName);
         if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
           const st = String(s.status || s.transactionStatus || '').trim().toLowerCase();
           if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
         }
-        return (s.serviceName || '').toUpperCase() === (serviceName || '').toUpperCase();
+        return svc === targetClean;
       });
+
       if (immediateSales.length > 0) {
         this.allServiceSales = immediateSales;
+        // Auto-adjust yesterday to latest available date for this specific service
+        const sDates = [...new Set(immediateSales.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
+        if (sDates.length > 0 && !sDates.includes(this.systemYesterdayDate)) {
+          this.systemYesterdayDate = sDates[0];
+        }
         this.updatePillUI();
         this.renderFilteredView();
         hasPreRendered = true;
       }
     }
 
-    // Show loading indicator only if no pre-rendered data exists
-    const volElem = document.getElementById('service-view-total-vol');
-    const txnsElem = document.getElementById('service-view-total-txns');
-    const tbody = document.getElementById('service-sales-tbody');
-
+    // Instant KPI pre-render from servicesMatrix if sales list was empty
     if (!hasPreRendered) {
-      if (volElem) volElem.textContent = 'Loading...';
-      if (txnsElem) txnsElem.textContent = 'Loading...';
+      let matrixList = (window.Dashboard && Array.isArray(Dashboard.servicesMatrix))
+        ? Dashboard.servicesMatrix
+        : (window.Api && Api._cache?.['getInitialData']?.servicesMatrix ? Api._cache['getInitialData'].servicesMatrix : []);
+      if (!matrixList || matrixList.length === 0) {
+        try {
+          const stored = sessionStorage.getItem('zap_cache_getInitialData');
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (parsed?.data?.servicesMatrix) matrixList = parsed.data.servicesMatrix;
+          }
+        } catch (e) {}
+      }
+      let matrixItem = Array.isArray(matrixList) ? matrixList.find(m => this.cleanSvc(m.serviceName) === targetClean) : null;
+      if (matrixItem && volElem && txnsElem) {
+        const vol = matrixItem.yesterday?.volume || matrixItem.yearly?.volume || 0;
+        const cnt = matrixItem.yesterday?.count || matrixItem.yearly?.count || 0;
+        volElem.textContent = '₹' + Number(vol).toLocaleString('en-IN');
+        txnsElem.textContent = Number(cnt).toLocaleString('en-IN');
+      } else {
+        if (volElem) volElem.textContent = 'Loading...';
+        if (txnsElem) txnsElem.textContent = 'Loading...';
+      }
+
       if (tbody) tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium"><i data-lucide="loader-2" class="w-5 h-5 animate-spin inline mr-2 text-brand-400"></i>Loading live ${serviceName} transactions...</td></tr>`;
+      if (topContainer) topContainer.innerHTML = `<div class="text-center py-6 text-slate-500 text-xs font-medium"><i data-lucide="loader-2" class="w-4 h-4 animate-spin inline mr-2 text-emerald-400"></i>Loading top merchants...</div>`;
+      if (bottomContainer) bottomContainer.innerHTML = `<div class="text-center py-6 text-slate-500 text-xs font-medium"><i data-lucide="loader-2" class="w-4 h-4 animate-spin inline mr-2 text-rose-400"></i>Loading merchants...</div>`;
       if (window.lucide) lucide.createIcons();
     }
 
@@ -92,59 +146,66 @@ const Services = {
       let data = await Api.get('getServiceData', { service: serviceName });
 
       // Fallback if needed
-      if (!data || data.totalVolume === undefined) {
-        console.warn('getServiceData returned empty, using fallback to getInitialData');
-        const initData = await Api.get('getInitialData');
-        const filtered = (initData.recentSales || []).filter(s => {
-          if (Config.isPaymentGatewayUser(s.clientName, s.mobile)) return false;
-          const svc = String(s.serviceName || serviceName || '').toUpperCase();
+      if (!data || !Array.isArray(data.transactions) || data.transactions.length === 0) {
+        if (!hasPreRendered) {
+          console.warn('getServiceData returned empty, using fallback to getInitialData');
+          const initData = await Api.get('getInitialData');
+          const filtered = (initData.recentSales || []).filter(s => {
+            if (Config.isPaymentGatewayUser(s.clientName, s.mobile)) return false;
+            const svc = this.cleanSvc(s.serviceName || serviceName);
+            if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
+              const st = String(s.status || s.transactionStatus || '').trim().toLowerCase();
+              if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
+            }
+            return svc === targetClean;
+          });
+          let fVol = 0, fTxns = 0;
+          filtered.forEach(s => { fVol += Number(s.volume) || 0; fTxns += Number(s.txnCount) || 0; });
+          data = {
+            serviceName: serviceName,
+            totalVolume: fVol,
+            totalTxnCount: fTxns,
+            transactions: filtered
+          };
+        }
+      }
+
+      if (data && Array.isArray(data.transactions) && data.transactions.length > 0) {
+        // Filter out internal Payment Gateway User and non-Success for Emitra Mobile App
+        const sales = data.transactions.filter(item => {
+          if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
+          const svc = this.cleanSvc(item.serviceName || serviceName);
           if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
-            const st = String(s.status || s.transactionStatus || '').trim().toLowerCase();
+            const st = String(item.status || item.transactionStatus || '').trim().toLowerCase();
             if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
           }
-          return (s.serviceName || '').toUpperCase() === (serviceName || '').toUpperCase();
+          return true;
         });
-        let fVol = 0, fTxns = 0;
-        filtered.forEach(s => { fVol += Number(s.volume) || 0; fTxns += Number(s.txnCount) || 0; });
-        data = {
-          serviceName: serviceName,
-          totalVolume: fVol,
-          totalTxnCount: fTxns,
-          transactions: filtered
-        };
-      }
 
-      // Filter out internal Payment Gateway User and non-Success for Emitra Mobile App
-      const sales = (data.transactions || []).filter(item => {
-        if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
-        const svc = String(item.serviceName || serviceName || '').toUpperCase();
-        if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
-          const st = String(item.status || item.transactionStatus || '').trim().toLowerCase();
-          if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
-        }
-        return true;
-      });
-      this.allServiceSales = sales;
+        if (sales.length > 0) {
+          this.allServiceSales = sales;
 
-      // Auto-adjust yesterday if recent sales exist but calendar yesterday doesn't match
-      if (this.allServiceSales.length > 0) {
-        const hasYesterday = this.allServiceSales.some(d => Config.toIsoDate(d.isoDate || d.date).startsWith(this.systemYesterdayDate));
-        if (!hasYesterday) {
-          const dates = [...new Set(this.allServiceSales.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
-          if (dates.length > 0) {
-            this.systemYesterdayDate = dates[0];
+          // Auto-adjust yesterday if recent sales exist but calendar yesterday doesn't match
+          const sDates = [...new Set(sales.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
+          if (sDates.length > 0 && !sDates.includes(this.systemYesterdayDate)) {
+            this.systemYesterdayDate = sDates[0];
           }
-        }
-      }
 
-      this.updatePillUI();
-      this.renderFilteredView();
+          this.updatePillUI();
+          this.renderFilteredView();
+        }
+      } else if (!hasPreRendered) {
+        this.allServiceSales = [];
+        this.renderFilteredView();
+      }
 
     } catch (err) {
       console.error('Error loading service:', err);
-      if (volElem) volElem.textContent = 'Error';
-      if (txnsElem) txnsElem.textContent = 'Error';
-      if (tbody) tbody.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-rose-400 font-medium">Failed to load ${serviceName} data. Check network or reload.</td></tr>`;
+      if (!hasPreRendered) {
+        if (volElem) volElem.textContent = '₹0';
+        if (txnsElem) txnsElem.textContent = '0';
+        if (tbody) tbody.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-rose-400 font-medium">Failed to load ${serviceName} data. Check network or reload.</td></tr>`;
+      }
     }
 
     if (window.lucide) lucide.createIcons();
@@ -290,10 +351,17 @@ const Services = {
     const filterTag = document.getElementById('service-filter-status-tag');
     if (filterTag) {
       let label = 'All Transactions';
-      if (this.activeDateFilter === 'yesterday') label = `Yesterday (${this.systemYesterdayDate})`;
-      else if (this.activeDateFilter === 'today') label = `Today (${this.systemTodayDate})`;
-      else if (this.activeDateFilter === '7days') label = 'Last 7 Days';
-      else if (this.activeDateFilter === 'custom') label = `${this.customFromDate || 'Start'} to ${this.customToDate || 'End'}`;
+      if (this.activeDateFilter === 'yesterday') {
+        const dispYest = Config.formatDateDisplay ? Config.formatDateDisplay(this.systemYesterdayDate) : this.systemYesterdayDate;
+        label = `Yesterday (${dispYest})`;
+      } else if (this.activeDateFilter === 'today') {
+        const dispToday = Config.formatDateDisplay ? Config.formatDateDisplay(this.systemTodayDate) : this.systemTodayDate;
+        label = `Today (${dispToday})`;
+      } else if (this.activeDateFilter === '7days') {
+        label = 'Last 7 Days';
+      } else if (this.activeDateFilter === 'custom') {
+        label = `${this.customFromDate || 'Start'} to ${this.customToDate || 'End'}`;
+      }
       filterTag.textContent = `${label} • ${this.filteredServiceSales.length} records`;
     }
 
@@ -350,7 +418,12 @@ const Services = {
     const tbody = document.getElementById('service-sales-tbody');
     if (tbody) {
       if (this.filteredServiceSales.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-500 font-medium">No records found for the selected date range.</td></tr>`;
+        if (this.allServiceSales.length > 0) {
+          const dispYest = Config.formatDateDisplay ? Config.formatDateDisplay(this.systemYesterdayDate) : this.systemYesterdayDate;
+          tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium">No records found for ${this.activeDateFilter === 'yesterday' ? 'Yesterday (' + dispYest + ')' : this.activeDateFilter}. <button onclick="Services.applyQuickFilter('all')" class="underline text-brand-400 font-bold ml-1">Click here to view all ${this.allServiceSales.length} records</button></td></tr>`;
+        } else {
+          tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-500 font-medium">No transactions found for ${this.currentService}.</td></tr>`;
+        }
       } else {
         tbody.innerHTML = this.filteredServiceSales.map(item => `
           <tr class="hover:bg-slate-800/40 transition border-b border-slate-800/50">
