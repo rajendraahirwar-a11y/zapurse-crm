@@ -1188,4 +1188,119 @@ html.light #calling-filter-search::placeholder {
   color: #94a3b8 !important;
 }
 
+/* =====================================================================
+   CLIENT STATUS WIDGET & ADVANCED COLOR CONTRAST ENHANCEMENTS
+   ===================================================================== */
+#service-client-status-total {
+  background-color: rgba(147, 51, 234, 0.15) !important;
+  color: #c084fc !important;
+  border-color: rgba(147, 51, 234, 0.3) !important;
+}
+
+html.light #service-client-status-total {
+  background-color: #f3e8ff !important;
+  color: #7e22ce !important;
+  border: 1px solid #d8b4fe !important;
+  font-weight: 800 !important;
+}
+
+html.light #service-status-active-card {
+  background-color: #f0fdf4 !important;
+  border: 1px solid #86efac !important;
+}
+
+html.light #service-status-active-card .status-label {
+  color: #065f46 !important;
+  font-weight: 700 !important;
+}
+
+html.light #service-status-active-count {
+  color: #047857 !important;
+  font-weight: 800 !important;
+}
+
+html.light #service-status-inactive-card {
+  background-color: #fff1f2 !important;
+  border: 1px solid #fecdd3 !important;
+}
+
+html.light #service-status-inactive-card .status-label {
+  color: #9f1239 !important;
+  font-weight: 700 !important;
+}
+
+html.light #service-status-inactive-count {
+  color: #b91c1c !important;
+  font-weight: 800 !important;
+}
+
+/* Quick Insights text contrast in Light Mode */
+html.light #quick-insights-list p {
+  color: #1e293b !important;
+  font-weight: 500 !important;
+}
+
+/* Calling mini KPI cards & Subtab badges */
+html.light #view-calling .grid .bg-slate-950\/60,
+html.light #view-calling .grid .bg-slate-950 {
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light #view-calling .grid .bg-slate-950\/60:hover,
+html.light #view-calling .grid .bg-slate-950:hover {
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light #tab-badge-today {
+  background-color: #dbeafe !important;
+  color: #1d4ed8 !important;
+}
+
+html.light #tab-badge-pending {
+  background-color: #fee2e2 !important;
+  color: #b91c1c !important;
+}
+
+html.light #tab-badge-completed {
+  background-color: #dcfce7 !important;
+  color: #15803d !important;
+}
+
+html.light #tab-badge-distributors {
+  background-color: #e0f2fe !important;
+  color: #0369a1 !important;
+}
+
+html.light #calling-active-rule-pill {
+  background-color: #fffbeb !important;
+  color: #b45309 !important;
+  border-color: #fde68a !important;
+}
+
+/* Metric / Trend Switcher Buttons in Light Mode */
+html.light #chart-metric-vol:not(.bg-brand-600),
+html.light #chart-metric-txns:not(.bg-brand-600),
+html.light #chart-metric-share:not(.bg-brand-600),
+html.light #srv-trend-view-monthly:not(.bg-brand-600),
+html.light #srv-trend-view-daily:not(.bg-brand-600) {
+  color: #64748b !important;
+}
+
+html.light #chart-metric-vol:not(.bg-brand-600):hover,
+html.light #chart-metric-txns:not(.bg-brand-600):hover,
+html.light #chart-metric-share:not(.bg-brand-600):hover,
+html.light #srv-trend-view-monthly:not(.bg-brand-600):hover,
+html.light #srv-trend-view-daily:not(.bg-brand-600):hover {
+  color: #0f172a !important;
+  background-color: #e2e8f0 !important;
+}
+
+html.light .flex.items-center.gap-1.bg-slate-950 {
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+}
+
+
 

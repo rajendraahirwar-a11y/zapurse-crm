@@ -2036,6 +2036,37 @@ function getServiceDataHandler(serviceName, fromDate, toDate) {
   const latestTxns = transactions.slice(-1000).reverse();
   const availableDates = [...new Set(transactions.map(function (t) { return t.isoDate; }).filter(Boolean))].sort().reverse();
 
+  // Gather all unique merchants who have ever transacted in this service across all sales
+  const allServiceMerchantsMap = {};
+  for (let i = 0; i < allSales.length; i++) {
+    const s = allSales[i];
+    const rowClean = canonicalServiceName(s.serviceName);
+    if (rowClean === targetClean || targetClean === "ALL") {
+      if (s.clientId) allServiceMerchantsMap[s.clientId] = true;
+    }
+  }
+
+  // Count registered clients for this service from CLIENTS sheet
+  const clientsSheet = ss.getSheetByName(TABS.CLIENTS);
+  let serviceRegisteredClients = 0;
+  if (clientsSheet) {
+    const cData = clientsSheet.getDataRange().getValues();
+    for (let i = 1; i < cData.length; i++) {
+      const pSvc = canonicalServiceName(cData[i][9] || "");
+      if (pSvc === targetClean || targetClean === "ALL") {
+        serviceRegisteredClients++;
+        if (cData[i][0]) allServiceMerchantsMap[String(cData[i][0])] = true;
+      }
+    }
+  }
+
+  const totalClientsForService = Math.max(
+    Object.keys(allServiceMerchantsMap).length,
+    serviceRegisteredClients,
+    merchantList.length
+  );
+  const activeCountForPeriod = merchantList.filter(function (m) { return m.volume > 0; }).length;
+
   return {
     serviceName: serviceName,
     fromDate: fromNorm,
@@ -2046,6 +2077,9 @@ function getServiceDataHandler(serviceName, fromDate, toDate) {
     bottomMerchants: bottomMerchants,
     availableDates: availableDates,
     transactions: latestTxns,
+    totalClients: totalClientsForService,
+    activeClients: activeCountForPeriod,
+    inactiveClients: Math.max(0, totalClientsForService - activeCountForPeriod),
   };
 }
 

@@ -192,6 +192,7 @@ const Services = {
 
         if (sales.length > 0) {
           this.allServiceSales = sales;
+          this.lastServiceData = data;
           this.updatePillUI();
           this.renderFilteredView();
         }
@@ -625,37 +626,50 @@ const Services = {
       this.clientStatusChartInstance = null;
     }
 
-    let totalClients = 0;
-    if (window.Dashboard && Array.isArray(Dashboard.rawClients) && Dashboard.rawClients.length > 0) {
-      totalClients = Dashboard.rawClients.length;
-    } else if (window.Dashboard && Dashboard.backendKpis && Dashboard.backendKpis.totalClients) {
-      totalClients = Number(Dashboard.backendKpis.totalClients);
-    } else {
-      try {
-        const stored = sessionStorage.getItem('zap_cache_getInitialData');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed?.data?.rawClients?.length) totalClients = parsed.data.rawClients.length;
-          else if (parsed?.data?.kpis?.totalClients) totalClients = Number(parsed.data.kpis.totalClients);
-        }
-      } catch (e) {}
-    }
-
-    // Active clients: distinct transacting merchants in this service
+    // 1. Active clients: distinct transacting merchants in current filtered view
     const activeIds = new Set();
     const sourceList = (this.filteredServiceSales && this.filteredServiceSales.length > 0)
       ? this.filteredServiceSales
       : this.allServiceSales;
 
-    sourceList.forEach(s => {
+    (sourceList || []).forEach(s => {
       const id = s.clientId || s.mobile || s.clientName;
       if (id && Number(s.volume) > 0) {
         activeIds.add(id);
       }
     });
+    const activeCount = activeIds.size;
 
-    let activeCount = activeIds.size;
-    if (totalClients < activeCount) totalClients = activeCount;
+    // 2. Gather all unique merchants who have ever transacted in this service across allServiceSales
+    const allServiceMerchantIds = new Set();
+    if (Array.isArray(this.allServiceSales)) {
+      this.allServiceSales.forEach(s => {
+        const id = s.clientId || s.mobile || s.clientName;
+        if (id) allServiceMerchantIds.add(id);
+      });
+    }
+
+    // 3. Check registered clients for this service from Dashboard or Calling
+    let serviceClientsFromBase = 0;
+    const checkList = (window.Dashboard && Array.isArray(Dashboard.rawClients) && Dashboard.rawClients.length > 0)
+      ? Dashboard.rawClients
+      : (window.Calling && Array.isArray(Calling.currentClientList) && Calling.currentClientList.length > 0)
+        ? Calling.currentClientList
+        : [];
+
+    if (checkList.length > 0) {
+      const targetClean = this.cleanSvc(this.currentService);
+      const svcMatches = checkList.filter(c => this.cleanSvc(c.primaryService || '') === targetClean);
+      serviceClientsFromBase = svcMatches.length;
+    }
+
+    let backendTotal = 0;
+    if (this.lastServiceData && this.lastServiceData.totalClients) {
+      backendTotal = Number(this.lastServiceData.totalClients);
+    }
+
+    // Total client base: prefer backend total, historical service base, or registered base
+    let totalClients = Math.max(backendTotal, allServiceMerchantIds.size, serviceClientsFromBase, activeCount);
     if (totalClients === 0) totalClients = activeCount || 1;
     let inactiveCount = Math.max(0, totalClients - activeCount);
 

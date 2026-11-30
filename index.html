@@ -84,7 +84,7 @@
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="css/styles.css?v=44">
+  <link rel="stylesheet" href="css/styles.css?v=45">
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased h-screen overflow-hidden flex flex-col selection:bg-brand-600 selection:text-white">
 
@@ -872,7 +872,7 @@
                       <p class="text-[11px] text-slate-400">Active vs Inactive client ratio</p>
                     </div>
                   </div>
-                  <span id="service-client-status-total" class="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                  <span id="service-client-status-total" class="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 shadow-sm">
                     0 Clients
                   </span>
                 </div>
@@ -883,17 +883,17 @@
                     <canvas id="serviceClientStatusChart"></canvas>
                   </div>
                   <div id="service-client-status-legend" class="flex-1 w-full space-y-2 text-xs">
-                    <div class="flex items-center justify-between p-2 rounded-xl bg-slate-950/60 border border-slate-800">
+                    <div id="service-status-active-card" class="flex items-center justify-between p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 transition">
                       <span class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                        <span class="text-slate-300 font-semibold">Active</span>
+                        <span class="text-slate-300 font-semibold status-label">Active</span>
                       </span>
                       <span id="service-status-active-count" class="font-bold text-emerald-400 font-mono">0 (0%)</span>
                     </div>
-                    <div class="flex items-center justify-between p-2 rounded-xl bg-slate-950/60 border border-slate-800">
+                    <div id="service-status-inactive-card" class="flex items-center justify-between p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 transition">
                       <span class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-                        <span class="text-slate-300 font-semibold">Inactive</span>
+                        <span class="text-slate-300 font-semibold status-label">Inactive</span>
                       </span>
                       <span id="service-status-inactive-count" class="font-bold text-rose-400 font-mono">0 (0%)</span>
                     </div>
@@ -2230,15 +2230,15 @@
   <!-- =========================================================================
        5. APPLICATION JAVASCRIPT MODULES (v44 Calling Custom Date Range & Txn Date)
        ========================================================================= -->
-  <script src="js/config.js?v=44"></script>
-  <script src="js/api.js?v=44"></script>
-  <script src="js/auth.js?v=44"></script>
-  <script src="js/dashboard.js?v=44"></script>
-  <script src="js/services.js?v=44"></script>
-  <script src="js/calling.js?v=44"></script>
-  <script src="js/reports.js?v=44"></script>
-  <script src="js/admin.js?v=44"></script>
-  <script src="js/app.js?v=44"></script>
+  <script src="js/config.js?v=45"></script>
+  <script src="js/api.js?v=45"></script>
+  <script src="js/auth.js?v=45"></script>
+  <script src="js/dashboard.js?v=45"></script>
+  <script src="js/services.js?v=45"></script>
+  <script src="js/calling.js?v=45"></script>
+  <script src="js/reports.js?v=45"></script>
+  <script src="js/admin.js?v=45"></script>
+  <script src="js/app.js?v=45"></script>
 
   <!-- PWA Service Worker Registration (Runs over HTTP/HTTPS) -->
   <script>
