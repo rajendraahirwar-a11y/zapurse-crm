@@ -1,6 +1,7 @@
 /**
  * ==============================================================================
- * ZAPURSE FINTECH CRM - DYNAMIC SERVICES VIEW HANDLER (WITH DATE FILTERING)
+ * ZAPURSE FINTECH CRM - DYNAMIC SERVICES VIEW HANDLER (WITH DATE FILTERING,
+ * COLUMN SORTING & LIVE ANALYTICS CHARTS)
  * ==============================================================================
  */
 
@@ -8,11 +9,20 @@ const Services = {
   currentService: '',
   allServiceSales: [],
   filteredServiceSales: [],
-  activeDateFilter: 'yesterday', // 'yesterday' (Default) | 'today' | '7days' | 'custom' | 'all'
+  activeDateFilter: 'yesterday', // 'yesterday' (Default) | 'custom' | 'all'
   systemYesterdayDate: '',
   systemTodayDate: '',
   customFromDate: '',
   customToDate: '',
+
+  // Column Sorting State
+  sortColumn: 'volume',
+  sortDirection: 'desc',
+
+  // Trend Chart State
+  trendViewMode: 'monthly', // 'monthly' | 'daily'
+  salesTrendChartInstance: null,
+  clientStatusChartInstance: null,
 
   cleanSvc(s) {
     const raw = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -45,10 +55,14 @@ const Services = {
     const subtitle = document.getElementById('service-view-subtitle');
     if (subtitle) subtitle.textContent = `Dedicated live monitoring & transactions matrix for ${serviceName}.`;
 
-    // Reset date filter state to Yesterday (Default)
+    // Reset date filter and sorting state
     this.activeDateFilter = 'yesterday';
     this.customFromDate = '';
     this.customToDate = '';
+    this.sortColumn = 'volume';
+    this.sortDirection = 'desc';
+    this.trendViewMode = 'monthly';
+
     const fromInput = document.getElementById('service-from-date');
     const toInput = document.getElementById('service-to-date');
     const searchInput = document.getElementById('service-search-input');
@@ -78,8 +92,6 @@ const Services = {
     const volElem = document.getElementById('service-view-total-vol');
     const txnsElem = document.getElementById('service-view-total-txns');
     const tbody = document.getElementById('service-sales-tbody');
-    const topContainer = document.getElementById('service-top-merchants');
-    const bottomContainer = document.getElementById('service-bottom-merchants');
 
     // ⚡ ZERO-LATENCY PRE-RENDER: Check cache sources (Dashboard, Memory, SessionStorage)
     let hasPreRendered = false;
@@ -117,6 +129,8 @@ const Services = {
         const sDates = [...new Set(immediateSales.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
         if (sDates.length > 0 && !sDates.includes(this.systemYesterdayDate)) {
           this.systemYesterdayDate = sDates[0];
+          if (fromInput) fromInput.value = this.systemYesterdayDate;
+          if (toInput) toInput.value = this.systemYesterdayDate;
         }
         this.updatePillUI();
         this.renderFilteredView();
@@ -150,8 +164,6 @@ const Services = {
       }
 
       if (tbody) tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium"><i data-lucide="loader-2" class="w-5 h-5 animate-spin inline mr-2 text-brand-400"></i>Loading live ${serviceName} transactions...</td></tr>`;
-      if (topContainer) topContainer.innerHTML = `<div class="text-center py-6 text-slate-500 text-xs font-medium"><i data-lucide="loader-2" class="w-4 h-4 animate-spin inline mr-2 text-emerald-400"></i>Loading top merchants...</div>`;
-      if (bottomContainer) bottomContainer.innerHTML = `<div class="text-center py-6 text-slate-500 text-xs font-medium"><i data-lucide="loader-2" class="w-4 h-4 animate-spin inline mr-2 text-rose-400"></i>Loading merchants...</div>`;
       if (window.lucide) lucide.createIcons();
     }
 
@@ -202,6 +214,8 @@ const Services = {
           const sDates = [...new Set(sales.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
           if (sDates.length > 0 && !sDates.includes(this.systemYesterdayDate)) {
             this.systemYesterdayDate = sDates[0];
+            if (fromInput) fromInput.value = this.systemYesterdayDate;
+            if (toInput) toInput.value = this.systemYesterdayDate;
           }
 
           this.updatePillUI();
@@ -225,27 +239,33 @@ const Services = {
   },
 
   updatePillUI() {
-    const pills = ['all', 'yesterday', 'today', '7days'];
-    pills.forEach(p => {
-      const btn = document.getElementById(`srv-pill-${p}`);
-      if (btn) {
-        if (p === this.activeDateFilter) {
-          btn.className = 'srv-pill-btn active px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-sm transition';
-        } else {
-          btn.className = 'srv-pill-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 transition';
-        }
+    const yestBtn = document.getElementById('srv-pill-yesterday');
+    if (yestBtn) {
+      if (this.activeDateFilter === 'yesterday') {
+        yestBtn.className = 'srv-pill-btn active px-3.5 py-1.5 rounded-xl text-xs font-bold bg-brand-600 text-white shadow-md shadow-brand-900/30 hover:bg-brand-500 transition flex items-center gap-1.5 cursor-pointer';
+      } else {
+        yestBtn.className = 'srv-pill-btn px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white bg-slate-900 border border-slate-700/80 hover:bg-slate-800 transition flex items-center gap-1.5 cursor-pointer';
       }
-    });
+    }
   },
 
   applyQuickFilter(range) {
     this.activeDateFilter = range;
-    this.customFromDate = '';
-    this.customToDate = '';
-    const fromInput = document.getElementById('service-from-date');
-    const toInput = document.getElementById('service-to-date');
-    if (fromInput) fromInput.value = '';
-    if (toInput) toInput.value = '';
+    if (range === 'yesterday') {
+      const fromInput = document.getElementById('service-from-date');
+      const toInput = document.getElementById('service-to-date');
+      if (fromInput) fromInput.value = this.systemYesterdayDate || '';
+      if (toInput) toInput.value = this.systemYesterdayDate || '';
+      this.customFromDate = '';
+      this.customToDate = '';
+    } else if (range === 'all') {
+      this.customFromDate = '';
+      this.customToDate = '';
+      const fromInput = document.getElementById('service-from-date');
+      const toInput = document.getElementById('service-to-date');
+      if (fromInput) fromInput.value = '';
+      if (toInput) toInput.value = '';
+    }
 
     this.updatePillUI();
     this.renderFilteredView();
@@ -256,7 +276,11 @@ const Services = {
     const to = document.getElementById('service-to-date')?.value;
 
     if (!from && !to) {
-      Swal.fire('Select Dates', 'Please choose From Date and/or To Date', 'info');
+      if (window.Swal) {
+        Swal.fire('Select Dates', 'Please choose From Date and/or To Date', 'info');
+      } else {
+        alert('Please choose From Date and/or To Date');
+      }
       return;
     }
 
@@ -264,14 +288,7 @@ const Services = {
     this.customToDate = to || '';
     this.activeDateFilter = 'custom';
 
-    // Unselect quick pills
-    ['all', 'yesterday', 'today', '7days'].forEach(p => {
-      const btn = document.getElementById(`srv-pill-${p}`);
-      if (btn) {
-        btn.className = 'srv-pill-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700/80 transition';
-      }
-    });
-
+    this.updatePillUI();
     this.renderFilteredView();
   },
 
@@ -286,6 +303,8 @@ const Services = {
     this.customFromDate = '';
     this.customToDate = '';
     this.activeDateFilter = 'yesterday';
+    this.sortColumn = 'volume';
+    this.sortDirection = 'desc';
     this.updatePillUI();
     this.renderFilteredView();
   },
@@ -294,15 +313,333 @@ const Services = {
     this.renderFilteredView();
   },
 
+  // ==========================================
+  // TABLE SORTING
+  // ==========================================
+  sortTable(column) {
+    if (this.sortColumn === column) {
+      this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
+    } else {
+      this.sortColumn = column;
+      if (column === 'volume' || column === 'txnCount' || column === 'date') {
+        this.sortDirection = 'desc';
+      } else {
+        this.sortDirection = 'asc';
+      }
+    }
+    this.renderFilteredView();
+  },
+
+  updateSortIcons() {
+    const columns = ['date', 'clientId', 'clientName', 'mobile', 'parentName', 'parentMobile', 'txnCount', 'volume'];
+    columns.forEach(col => {
+      const icon = document.getElementById(`sort-icon-${col}`);
+      if (icon) {
+        if (col === this.sortColumn) {
+          icon.setAttribute('data-lucide', this.sortDirection === 'asc' ? 'arrow-up' : 'arrow-down');
+          icon.className = 'w-3.5 h-3.5 text-brand-400 sort-icon';
+        } else {
+          icon.setAttribute('data-lucide', 'arrow-up-down');
+          icon.className = 'w-3.5 h-3.5 text-slate-500 sort-icon';
+        }
+      }
+    });
+    if (window.lucide) {
+      lucide.createIcons();
+    }
+  },
+
+  // ==========================================
+  // TREND CHART VIEW TOGGLE (MONTHLY / DAILY)
+  // ==========================================
+  switchTrendView(mode) {
+    this.trendViewMode = mode;
+    const monthlyBtn = document.getElementById('srv-trend-view-monthly');
+    const dailyBtn = document.getElementById('srv-trend-view-daily');
+    if (monthlyBtn && dailyBtn) {
+      if (mode === 'monthly') {
+        monthlyBtn.className = 'px-2.5 py-1 text-xs rounded-lg bg-brand-600 text-white font-semibold transition cursor-pointer';
+        dailyBtn.className = 'px-2.5 py-1 text-xs rounded-lg text-slate-400 hover:text-white font-medium transition cursor-pointer';
+      } else {
+        dailyBtn.className = 'px-2.5 py-1 text-xs rounded-lg bg-brand-600 text-white font-semibold transition cursor-pointer';
+        monthlyBtn.className = 'px-2.5 py-1 text-xs rounded-lg text-slate-400 hover:text-white font-medium transition cursor-pointer';
+      }
+    }
+    this.renderSalesTrendChart();
+  },
+
+  // ==========================================
+  // SALES TREND CHART (MONTH-WISE / DAILY)
+  // ==========================================
+  renderSalesTrendChart() {
+    const canvas = document.getElementById('serviceSalesTrendChart');
+    if (!canvas) return;
+
+    if (this.salesTrendChartInstance) {
+      this.salesTrendChartInstance.destroy();
+      this.salesTrendChartInstance = null;
+    }
+
+    const mode = this.trendViewMode || 'monthly';
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    let labels = [];
+    let values = [];
+
+    if (mode === 'monthly') {
+      const monthlyMap = {};
+      (this.allServiceSales || []).forEach(s => {
+        const iso = Config.toIsoDate(s.isoDate || s.date);
+        if (!iso || iso.length < 7) return;
+        const ym = iso.substring(0, 7);
+        monthlyMap[ym] = (monthlyMap[ym] || 0) + (Number(s.volume) || 0);
+      });
+
+      const sortedYm = Object.keys(monthlyMap).sort();
+
+      if (sortedYm.length === 0) {
+        const now = new Date();
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          labels.push(`${monthNames[d.getMonth()]} ${d.getFullYear()}`);
+          values.push(0);
+        }
+      } else if (sortedYm.length === 1) {
+        const [singleYear, singleMonth] = sortedYm[0].split('-').map(Number);
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(singleYear, (singleMonth - 1) - i, 1);
+          const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          labels.push(`${monthNames[d.getMonth()]} ${d.getFullYear()}`);
+          values.push(monthlyMap[ym] || 0);
+        }
+      } else {
+        const [startYear, startMonth] = sortedYm[0].split('-').map(Number);
+        const [endYear, endMonth] = sortedYm[sortedYm.length - 1].split('-').map(Number);
+
+        let currYear = startYear;
+        let currMonth = startMonth;
+        while (currYear < endYear || (currYear === endYear && currMonth <= endMonth)) {
+          const ym = `${currYear}-${String(currMonth).padStart(2, '0')}`;
+          labels.push(`${monthNames[currMonth - 1]} ${currYear}`);
+          values.push(monthlyMap[ym] || 0);
+
+          currMonth++;
+          if (currMonth > 12) {
+            currMonth = 1;
+            currYear++;
+          }
+        }
+      }
+    } else {
+      // Daily mode
+      const dailyMap = {};
+      const salesSource = (this.filteredServiceSales && this.filteredServiceSales.length > 0)
+        ? this.filteredServiceSales
+        : this.allServiceSales;
+
+      salesSource.forEach(s => {
+        const iso = Config.toIsoDate(s.isoDate || s.date);
+        if (!iso) return;
+        dailyMap[iso] = (dailyMap[iso] || 0) + (Number(s.volume) || 0);
+      });
+
+      const sortedDates = Object.keys(dailyMap).sort();
+      if (sortedDates.length === 0) {
+        const now = new Date();
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(now);
+          d.setDate(now.getDate() - i);
+          labels.push(`${d.getDate()} ${monthNames[d.getMonth()]}`);
+          values.push(0);
+        }
+      } else {
+        const displayDates = sortedDates.slice(-15);
+        displayDates.forEach(dt => {
+          const [y, m, d] = dt.split('-').map(Number);
+          labels.push(`${d} ${monthNames[m - 1]}`);
+          values.push(dailyMap[dt] || 0);
+        });
+      }
+    }
+
+    const isLight = document.documentElement.classList.contains('light');
+    const gridColor = isLight ? '#e2e8f0' : '#1e293b';
+    const tickColor = isLight ? '#64748b' : '#94a3b8';
+    const tooltipBg = isLight ? '#ffffff' : '#0f172a';
+    const tooltipBorder = isLight ? '#cbd5e1' : '#334155';
+    const tooltipTitle = isLight ? '#0f172a' : '#f8fafc';
+    const tooltipBody = isLight ? '#475569' : '#94a3b8';
+
+    this.salesTrendChartInstance = new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: `${this.currentService} Sales`,
+          data: values,
+          borderColor: '#0284c7',
+          backgroundColor: isLight ? 'rgba(2, 132, 199, 0.12)' : 'rgba(14, 165, 233, 0.15)',
+          borderWidth: 2.5,
+          tension: 0.35,
+          fill: true,
+          pointBackgroundColor: '#ffffff',
+          pointBorderColor: '#0284c7',
+          pointBorderWidth: 2,
+          pointRadius: 4,
+          pointHoverRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: tooltipBg,
+            borderColor: tooltipBorder,
+            borderWidth: 1,
+            titleColor: tooltipTitle,
+            bodyColor: tooltipBody,
+            padding: 10,
+            cornerRadius: 10,
+            callbacks: {
+              label: function(context) {
+                return ' Sales: ₹' + Number(context.raw || 0).toLocaleString('en-IN');
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: tickColor, font: { size: 10, weight: '500' } }
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: gridColor, drawBorder: false },
+            ticks: {
+              color: tickColor,
+              font: { size: 10 },
+              callback: function(value) {
+                if (value >= 10000000) return '₹' + (value / 10000000).toFixed(1) + 'Cr';
+                if (value >= 100000) return '₹' + (value / 100000).toFixed(1) + 'L';
+                if (value >= 1000) return '₹' + (value / 1000).toFixed(0) + 'K';
+                return '₹' + value;
+              }
+            }
+          }
+        }
+      }
+    });
+  },
+
+  // ==========================================
+  // CLIENT STATUS PIE/DONUT CHART (ACTIVE VS INACTIVE)
+  // ==========================================
+  renderClientStatusChart() {
+    const canvas = document.getElementById('serviceClientStatusChart');
+    if (!canvas) return;
+
+    if (this.clientStatusChartInstance) {
+      this.clientStatusChartInstance.destroy();
+      this.clientStatusChartInstance = null;
+    }
+
+    let totalClients = 0;
+    if (window.Dashboard && Array.isArray(Dashboard.rawClients) && Dashboard.rawClients.length > 0) {
+      totalClients = Dashboard.rawClients.length;
+    } else if (window.Dashboard && Dashboard.backendKpis && Dashboard.backendKpis.totalClients) {
+      totalClients = Number(Dashboard.backendKpis.totalClients);
+    } else {
+      try {
+        const stored = sessionStorage.getItem('zap_cache_getInitialData');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed?.data?.rawClients?.length) totalClients = parsed.data.rawClients.length;
+          else if (parsed?.data?.kpis?.totalClients) totalClients = Number(parsed.data.kpis.totalClients);
+        }
+      } catch (e) {}
+    }
+
+    // Active clients: distinct transacting merchants in this service
+    const activeIds = new Set();
+    const sourceList = (this.filteredServiceSales && this.filteredServiceSales.length > 0)
+      ? this.filteredServiceSales
+      : this.allServiceSales;
+
+    sourceList.forEach(s => {
+      const id = s.clientId || s.mobile || s.clientName;
+      if (id && Number(s.volume) > 0) {
+        activeIds.add(id);
+      }
+    });
+
+    let activeCount = activeIds.size;
+    if (totalClients < activeCount) totalClients = activeCount;
+    if (totalClients === 0) totalClients = activeCount || 1;
+    let inactiveCount = Math.max(0, totalClients - activeCount);
+
+    const activePct = totalClients > 0 ? ((activeCount / totalClients) * 100).toFixed(1) : '0';
+    const inactivePct = totalClients > 0 ? ((inactiveCount / totalClients) * 100).toFixed(1) : '0';
+
+    // Update DOM Badges
+    const totalElem = document.getElementById('service-client-status-total');
+    const activeElem = document.getElementById('service-status-active-count');
+    const inactiveElem = document.getElementById('service-status-inactive-count');
+
+    if (totalElem) totalElem.textContent = `${totalClients} Clients`;
+    if (activeElem) activeElem.textContent = `${activeCount} (${activePct}%)`;
+    if (inactiveElem) inactiveElem.textContent = `${inactiveCount} (${inactivePct}%)`;
+
+    const isLight = document.documentElement.classList.contains('light');
+    const tooltipBg = isLight ? '#ffffff' : '#0f172a';
+    const tooltipBorder = isLight ? '#cbd5e1' : '#334155';
+    const tooltipTitle = isLight ? '#0f172a' : '#f8fafc';
+    const tooltipBody = isLight ? '#475569' : '#94a3b8';
+
+    this.clientStatusChartInstance = new Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels: ['Active Clients', 'Inactive Clients'],
+        datasets: [{
+          data: [activeCount, inactiveCount],
+          backgroundColor: ['#10b981', '#f43f5e'],
+          borderColor: isLight ? '#ffffff' : '#0f172a',
+          borderWidth: 2,
+          hoverOffset: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '72%',
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: tooltipBg,
+            borderColor: tooltipBorder,
+            borderWidth: 1,
+            titleColor: tooltipTitle,
+            bodyColor: tooltipBody,
+            padding: 10,
+            cornerRadius: 10,
+            callbacks: {
+              label: function(context) {
+                const val = context.raw || 0;
+                const pct = totalClients > 0 ? ((val / totalClients) * 100).toFixed(1) : 0;
+                return ` ${context.label}: ${val} (${pct}%)`;
+              }
+            }
+          }
+        }
+      }
+    });
+  },
+
+  // ==========================================
+  // RENDER FILTERED VIEW & DATA TABLE
+  // ==========================================
   renderFilteredView() {
     const query = (document.getElementById('service-search-input')?.value || '').toLowerCase().trim();
-
-    // 7 days ago
-    const now = new Date();
-    const d7 = new Date(now);
-    d7.setDate(now.getDate() - 7);
-    const pad = (n) => String(n).padStart(2, '0');
-    const d7Str = `${d7.getFullYear()}-${pad(d7.getMonth() + 1)}-${pad(d7.getDate())}`;
 
     // Filter items
     this.filteredServiceSales = this.allServiceSales.filter(item => {
@@ -313,8 +650,6 @@ const Services = {
         if (this.systemYesterdayDate && itemDate !== this.systemYesterdayDate) return false;
       } else if (this.activeDateFilter === 'today') {
         if (this.systemTodayDate && itemDate !== this.systemTodayDate) return false;
-      } else if (this.activeDateFilter === '7days') {
-        if (itemDate < d7Str) return false;
       } else if (this.activeDateFilter === 'custom') {
         if (this.customFromDate && itemDate < this.customFromDate) return false;
         if (this.customToDate && itemDate > this.customToDate) return false;
@@ -329,29 +664,33 @@ const Services = {
       return true;
     });
 
+    // Column Sorting
+    const col = this.sortColumn || 'volume';
+    const isAsc = this.sortDirection === 'asc';
+
+    this.filteredServiceSales.sort((a, b) => {
+      if (col === 'volume' || col === 'txnCount') {
+        const aVal = Number(a[col]) || 0;
+        const bVal = Number(b[col]) || 0;
+        return isAsc ? aVal - bVal : bVal - aVal;
+      }
+      if (col === 'date') {
+        const aTime = new Date(a.isoDate || a.date).getTime() || 0;
+        const bTime = new Date(b.isoDate || b.date).getTime() || 0;
+        return isAsc ? aTime - bTime : bTime - aTime;
+      }
+      const aStr = String(a[col] || '').toLowerCase();
+      const bStr = String(b[col] || '').toLowerCase();
+      return isAsc ? aStr.localeCompare(bStr) : bStr.localeCompare(aStr);
+    });
+
     // Compute Totals
     let totalVol = 0;
     let totalTxns = 0;
-    const merchantMap = {};
 
     this.filteredServiceSales.forEach(s => {
-      const v = Number(s.volume) || 0;
-      const c = Number(s.txnCount) || 1;
-      totalVol += v;
-      totalTxns += c;
-
-      const mKey = s.clientId || s.clientName || 'UNKNOWN';
-      if (!merchantMap[mKey]) {
-        merchantMap[mKey] = {
-          clientId: s.clientId || '-',
-          clientName: s.clientName || '-',
-          mobile: s.mobile || '-',
-          volume: 0,
-          txnCount: 0
-        };
-      }
-      merchantMap[mKey].volume += v;
-      merchantMap[mKey].txnCount += c;
+      totalVol += Number(s.volume) || 0;
+      totalTxns += Number(s.txnCount) || 1;
     });
 
     // Update Header Metric Cards
@@ -370,62 +709,15 @@ const Services = {
       } else if (this.activeDateFilter === 'today') {
         const dispToday = Config.formatDateDisplay ? Config.formatDateDisplay(this.systemTodayDate) : this.systemTodayDate;
         label = `Today (${dispToday})`;
-      } else if (this.activeDateFilter === '7days') {
-        label = 'Last 7 Days';
       } else if (this.activeDateFilter === 'custom') {
         label = `${this.customFromDate || 'Start'} to ${this.customToDate || 'End'}`;
       }
       filterTag.textContent = `${label} • ${this.filteredServiceSales.length} records`;
     }
 
-    // Sort Merchants for Top and Bottom Performers
-    const merchantList = Object.values(merchantMap);
-    const topMerchants = [...merchantList].sort((a, b) => b.volume - a.volume).slice(0, 5);
-    const bottomMerchants = [...merchantList].sort((a, b) => a.volume - b.volume).slice(0, 5);
-
-    // Render Top Merchants
-    const topContainer = document.getElementById('service-top-merchants');
-    if (topContainer) {
-      if (topMerchants.length === 0) {
-        topContainer.innerHTML = `<div class="text-center py-6 text-slate-500 text-xs font-medium">No transactions match the selected filters.</div>`;
-      } else {
-        topContainer.innerHTML = topMerchants.map(m => `
-          <div class="p-3 bg-slate-950/80 border border-slate-800/80 rounded-xl flex items-center justify-between hover:border-slate-700 transition">
-            <div class="truncate mr-2">
-              <p class="text-xs font-bold text-white truncate">${m.clientName || m.clientId}</p>
-              <p class="text-[11px] text-slate-400">${m.clientId} • ${m.mobile || '-'} • <span class="text-slate-300 font-semibold">${m.txnCount} txns</span></p>
-            </div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-mono font-bold text-lime-400">₹${Number(m.volume).toLocaleString('en-IN')}</span>
-              <button onclick="Calling.openCallModalById('${m.clientId}')" class="p-1.5 bg-lime-500/10 hover:bg-lime-500/20 text-lime-400 border border-lime-500/30 rounded-lg text-xs font-semibold transition" title="Call Merchant">
-                <i data-lucide="phone" class="w-3.5 h-3.5"></i>
-              </button>
-            </div>
-          </div>
-        `).join('');
-      }
-    }
-
-    // Render Lowest Active Merchants
-    const bottomContainer = document.getElementById('service-bottom-merchants');
-    if (bottomContainer) {
-      if (bottomMerchants.length === 0) {
-        bottomContainer.innerHTML = `<div class="text-center py-6 text-slate-500 text-xs font-medium">No merchants found.</div>`;
-      } else {
-        bottomContainer.innerHTML = bottomMerchants.map(m => `
-          <div class="p-3 bg-slate-950/80 border border-slate-800/80 rounded-xl flex items-center justify-between hover:border-slate-700 transition">
-            <div class="truncate mr-2">
-              <p class="text-xs font-bold text-white truncate">${m.clientName || m.clientId}</p>
-              <p class="text-[11px] text-slate-400">${m.clientId} • Volume: <span class="text-rose-400 font-semibold">₹${Number(m.volume).toLocaleString('en-IN')}</span></p>
-            </div>
-            <button onclick="Calling.openCallModalById('${m.clientId}')" class="px-2.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-lg text-xs font-semibold transition flex items-center gap-1 shrink-0">
-              <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
-              <span>Call Now</span>
-            </button>
-          </div>
-        `).join('');
-      }
-    }
+    // Render Charts
+    this.renderSalesTrendChart();
+    this.renderClientStatusChart();
 
     // Render Service Transactions Table
     const tbody = document.getElementById('service-sales-tbody');
@@ -433,7 +725,7 @@ const Services = {
       if (this.filteredServiceSales.length === 0) {
         if (this.allServiceSales.length > 0) {
           const dispYest = Config.formatDateDisplay ? Config.formatDateDisplay(this.systemYesterdayDate) : this.systemYesterdayDate;
-          tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium">No records found for ${this.activeDateFilter === 'yesterday' ? 'Yesterday (' + dispYest + ')' : this.activeDateFilter}. <button onclick="Services.applyQuickFilter('all')" class="underline text-brand-400 font-bold ml-1">Click here to view all ${this.allServiceSales.length} records</button></td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium">No records found for ${this.activeDateFilter === 'yesterday' ? 'Yesterday (' + dispYest + ')' : this.activeDateFilter}. <button onclick="Services.applyQuickFilter('all')" class="underline text-brand-400 font-bold ml-1 cursor-pointer">Click here to view all ${this.allServiceSales.length} records</button></td></tr>`;
         } else {
           tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-500 font-medium">No transactions found for ${this.currentService}.</td></tr>`;
         }
@@ -449,7 +741,7 @@ const Services = {
             <td class="py-3 px-3.5 text-right font-mono font-semibold text-xs">${item.txnCount || 1}</td>
             <td class="py-3 px-3.5 text-right font-mono font-bold text-white text-xs whitespace-nowrap">₹${Number(item.volume).toLocaleString('en-IN')}</td>
             <td class="py-3 px-3.5 text-center">
-              <button onclick="Calling.openCallModalById('${item.clientId}')" class="px-2.5 py-1 bg-lime-500/10 hover:bg-lime-500/25 text-lime-400 hover:text-white border border-lime-500/30 rounded-lg text-xs font-semibold transition flex items-center gap-1 mx-auto">
+              <button onclick="Calling.openCallModalById('${item.clientId}')" class="px-2.5 py-1 bg-lime-500/10 hover:bg-lime-500/25 text-lime-400 hover:text-white border border-lime-500/30 rounded-lg text-xs font-semibold transition flex items-center gap-1 mx-auto cursor-pointer" title="Call Merchant">
                 <i data-lucide="phone" class="w-3 h-3"></i>
                 <span>Call</span>
               </button>
@@ -459,12 +751,17 @@ const Services = {
       }
     }
 
-    if (window.lucide) lucide.createIcons();
+    // Update Sort Icons in Table Header
+    this.updateSortIcons();
   },
 
   exportCSV() {
     if (!this.filteredServiceSales || this.filteredServiceSales.length === 0) {
-      Swal.fire('No Data', 'No transactions to export for current filter', 'info');
+      if (window.Swal) {
+        Swal.fire('No Data', 'No transactions to export for current filter', 'info');
+      } else {
+        alert('No transactions to export for current filter');
+      }
       return;
     }
 

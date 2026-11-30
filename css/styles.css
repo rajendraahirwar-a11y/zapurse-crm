@@ -1074,3 +1074,32 @@ html.light .srv-chip-btn.active {
 html.light .srv-chip-btn.active i {
   color: #ffffff !important;
 }
+
+
+/* Table Column Sorting Header Styles */
+th.cursor-pointer {
+  user-select: none;
+  transition: color 0.15s ease-in-out;
+}
+
+th.cursor-pointer:hover {
+  color: #ffffff;
+}
+
+html.light th.cursor-pointer:hover {
+  color: #0f172a !important;
+}
+
+th.cursor-pointer:hover .sort-icon {
+  color: #38bdf8;
+}
+
+html.light th.cursor-pointer:hover .sort-icon {
+  color: #0284c7 !important;
+}
+
+/* Service View Analytics Chart Cards */
+#serviceSalesTrendChart,
+#serviceClientStatusChart {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.05));
+}
