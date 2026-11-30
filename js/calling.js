@@ -21,9 +21,17 @@ const Calling = {
   recInterval: null,
   recSeconds: 0,
 
+  hasValidMobile(mobile) {
+    if (!mobile) return false;
+    const clean = String(mobile).replace(/\D/g, '');
+    if (clean.length < 10) return false;
+    if (/^0+$/.test(clean) || /^9{10,}$/.test(clean) || clean === '1234567890') return false;
+    return true;
+  },
+
   async load() {
     this.populateServiceDropdown();
-    const includeToday = document.getElementById('calling-include-today-toggle')?.checked ? 'true' : 'false';
+    const includeToday = 'false';
     const service = document.getElementById('calling-filter-service')?.value || 'ALL';
     const search = document.getElementById('calling-filter-search')?.value || '';
 
@@ -48,7 +56,7 @@ const Calling = {
 
       this.cachedCallsLogs = resLogs.calls || [];
       const rawClients = resClients.clients || [];
-      this.currentClientList = rawClients.filter(c => !Config.isPaymentGatewayUser(c.clientName, c.mobile));
+      this.currentClientList = rawClients.filter(c => !Config.isPaymentGatewayUser(c.clientName, c.mobile) && this.hasValidMobile(c.mobile));
 
       // Calculate stats
       const totalQueue = this.currentClientList.length;
@@ -180,8 +188,8 @@ const Calling = {
 
     if (this.currentTab === 'today') {
       if (heading) heading.innerHTML = `<i data-lucide="phone-forwarded" class="w-4 h-4 text-emerald-400"></i><span>Today's Target Calling Queue (Fresh)</span>`;
-      const uncalled = this.currentClientList.filter(c => !c.isCalledToday);
-      if (summary) summary.textContent = `Showing ${uncalled.length} fresh merchants needing calls today.`;
+      const uncalled = this.currentClientList.filter(c => !c.isCalledToday && this.hasValidMobile(c.mobile));
+      if (summary) summary.textContent = `Showing ${uncalled.length} fresh merchants with valid contact numbers needing calls today.`;
       this.renderStandardTableHeaders();
       this.renderQueueRows(uncalled, 'today');
 

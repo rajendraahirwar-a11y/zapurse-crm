@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Zapurse Fintech CRM — Sales & Smart Calling Command Center</title>
   
-  <!-- Early Theme Detection & Global Error Filtering -->
+  <!-- Early Theme Detection to prevent theme flickering -->
   <script>
     (function() {
       const savedTheme = localStorage.getItem('zapurse_theme') || 'dark';
@@ -16,16 +16,18 @@
         document.documentElement.classList.remove('light');
         document.documentElement.classList.add('dark');
       }
-
-      // Suppress harmless browser extension message port errors from polluting console
-      window.addEventListener('unhandledrejection', function(event) {
-        const msg = String(event.reason?.message || event.reason || '');
-        if (msg.includes('message channel closed before a response was received') ||
-            msg.includes('listener indicated an asynchronous response')) {
-          event.preventDefault();
-        }
-      });
     })();
+
+    // Suppress noisy third-party browser extension message channel errors
+    window.addEventListener('unhandledrejection', function(event) {
+      if (event.reason && (
+        String(event.reason.message || event.reason).includes('message channel closed before a response was received') ||
+        String(event.reason.message || event.reason).includes('A listener indicated an asynchronous response')
+      )) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    });
   </script>
 
   <!-- PWA & Mobile Meta (Loaded only over HTTP/HTTPS) -->
@@ -1056,14 +1058,6 @@
                   <i data-lucide="calculator" class="w-3.5 h-3.5"></i>
                   <span>Earning Pitch Tool</span>
                 </button>
-
-                <div class="flex items-center gap-2 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
-                  <span class="text-xs text-slate-300 font-medium">Include Today:</span>
-                  <label class="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" id="calling-include-today-toggle" onchange="Calling.load()" class="sr-only peer">
-                    <div class="w-8 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-brand-600"></div>
-                  </label>
-                </div>
               </div>
             </div>
 

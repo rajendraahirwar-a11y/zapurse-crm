@@ -157,7 +157,6 @@ const Services = {
       // Fallback if needed
       if (!data || !Array.isArray(data.transactions) || data.transactions.length === 0) {
         if (!hasPreRendered) {
-          console.warn('getServiceData returned empty, using fallback to getInitialData');
           const initData = await Api.get('getInitialData');
           const filtered = (initData.recentSales || []).filter(s => {
             if (Config.isPaymentGatewayUser(s.clientName, s.mobile)) return false;
@@ -224,7 +223,7 @@ const Services = {
     }
   },
 
-  applyQuickFilter(range) {
+  async applyQuickFilter(range) {
     this.activeDateFilter = range;
     const fromInput = document.getElementById('service-from-date');
     const toInput = document.getElementById('service-to-date');
@@ -234,11 +233,64 @@ const Services = {
       if (toInput) toInput.value = this.systemYesterdayDate || '';
       this.customFromDate = '';
       this.customToDate = '';
+
+      if (window.Api && this.systemYesterdayDate) {
+        const tbody = document.getElementById('service-sales-tbody');
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium"><i data-lucide="loader-2" class="w-5 h-5 animate-spin inline mr-2 text-brand-400"></i>Loading Yesterday's records (${Config.formatDisplayDate(this.systemYesterdayDate)})...</td></tr>`;
+          if (window.lucide) lucide.createIcons();
+        }
+        try {
+          const remoteData = await Api.get('getServiceData', {
+            service: this.currentService,
+            fromDate: this.systemYesterdayDate,
+            toDate: this.systemYesterdayDate
+          }, { bypassCache: true });
+
+          if (remoteData && Array.isArray(remoteData.transactions)) {
+            this.allServiceSales = remoteData.transactions.filter(item => {
+              if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
+              const svc = this.cleanSvc(item.serviceName || this.currentService);
+              if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
+                const st = String(item.status || item.transactionStatus || '').trim().toLowerCase();
+                if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
+              }
+              return true;
+            });
+          }
+        } catch (e) {}
+      }
+
     } else if (range === 'all') {
       this.customFromDate = '';
       this.customToDate = '';
       if (fromInput) fromInput.value = '';
       if (toInput) toInput.value = '';
+
+      if (window.Api) {
+        const tbody = document.getElementById('service-sales-tbody');
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium"><i data-lucide="loader-2" class="w-5 h-5 animate-spin inline mr-2 text-brand-400"></i>Loading all ${this.currentService} records from sheet...</td></tr>`;
+          if (window.lucide) lucide.createIcons();
+        }
+        try {
+          const remoteData = await Api.get('getServiceData', {
+            service: this.currentService
+          }, { bypassCache: true });
+
+          if (remoteData && Array.isArray(remoteData.transactions)) {
+            this.allServiceSales = remoteData.transactions.filter(item => {
+              if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
+              const svc = this.cleanSvc(item.serviceName || this.currentService);
+              if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
+                const st = String(item.status || item.transactionStatus || '').trim().toLowerCase();
+                if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
+              }
+              return true;
+            });
+          }
+        } catch (e) {}
+      }
     }
 
     this.updatePillUI();
@@ -284,13 +336,16 @@ const Services = {
 
     this.updatePillUI();
 
-    // Check if we need to fetch older date range from API
-    const hasDataInRange = (this.allServiceSales || []).some(item => {
-      const d = Config.toIsoDate(item.isoDate || item.date);
-      return d && d >= from && d <= to;
-    });
+    const tbody = document.getElementById('service-sales-tbody');
+    const dispFrom = Config.formatDisplayDate(from);
+    const dispTo = Config.formatDisplayDate(to);
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium"><i data-lucide="loader-2" class="w-5 h-5 animate-spin inline mr-2 text-brand-400"></i>Filtering live transactions from ${dispFrom} to ${dispTo}...</td></tr>`;
+      if (window.lucide) lucide.createIcons();
+    }
 
-    if (!hasDataInRange && window.Api) {
+    // ALWAYS query live backend API for the exact custom date range
+    if (window.Api) {
       try {
         const remoteData = await Api.get('getServiceData', {
           service: this.currentService,
@@ -298,16 +353,18 @@ const Services = {
           toDate: to
         }, { bypassCache: true });
 
-        if (remoteData && Array.isArray(remoteData.transactions) && remoteData.transactions.length > 0) {
-          const existingIds = new Set(this.allServiceSales.map(t => t.txnId || `${t.clientId}_${t.date}_${t.volume}`));
-          remoteData.transactions.forEach(t => {
-            if (Config.isPaymentGatewayUser(t.clientName, t.mobile)) return;
-            const key = t.txnId || `${t.clientId}_${t.date}_${t.volume}`;
-            if (!existingIds.has(key)) {
-              this.allServiceSales.push(t);
-              existingIds.add(key);
+        if (remoteData && Array.isArray(remoteData.transactions)) {
+          const validTxns = remoteData.transactions.filter(item => {
+            if (Config.isPaymentGatewayUser(item.clientName, item.mobile)) return false;
+            const svc = this.cleanSvc(item.serviceName || this.currentService);
+            if (svc.includes('MOBILEAPP') || svc.includes('EMITRA')) {
+              const st = String(item.status || item.transactionStatus || '').trim().toLowerCase();
+              if (st !== 'success' && st !== 'successful' && st !== 'txn_success' && st !== 'completed' && st !== 'done') return false;
             }
+            return true;
           });
+
+          this.allServiceSales = validTxns;
         }
       } catch (e) {
         console.warn('Could not fetch custom date range from API:', e);
@@ -330,8 +387,7 @@ const Services = {
     this.activeDateFilter = 'yesterday';
     this.sortColumn = 'volume';
     this.sortDirection = 'desc';
-    this.updatePillUI();
-    this.renderFilteredView();
+    this.applyQuickFilter('yesterday');
   },
 
   filterTable() {
@@ -768,11 +824,7 @@ const Services = {
           msg = `No records found for ${this.currentService}.`;
         }
 
-        if (this.allServiceSales.length > 0) {
-          tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium">${msg} <button onclick="Services.applyQuickFilter('all')" class="underline text-brand-400 font-bold ml-1 cursor-pointer">Click here to view all ${this.allServiceSales.length} records</button></td></tr>`;
-        } else {
-          tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-500 font-medium">No transactions found for ${this.currentService}.</td></tr>`;
-        }
+        tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium">${msg} <button onclick="Services.applyQuickFilter('all')" class="underline text-brand-400 font-bold ml-1 cursor-pointer">Click here to view all ${this.currentService} records</button></td></tr>`;
       } else {
         tbody.innerHTML = this.filteredServiceSales.map(item => `
           <tr class="hover:bg-slate-800/40 transition border-b border-slate-800/50">

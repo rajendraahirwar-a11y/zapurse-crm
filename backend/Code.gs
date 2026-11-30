@@ -2316,6 +2316,12 @@ function getClientsHandler(params) {
 
     if (isPaymentGatewayUser(clientName, mobile)) continue;
 
+    // Strictly ensure only clients with valid contact mobile number are in calling queue
+    const cleanMob = String(mobile || "").replace(/\D/g, "");
+    if (cleanMob.length < 10 || /^0+$/.test(cleanMob)) {
+      continue;
+    }
+
     if (searchQuery) {
       const match =
         clientId.toLowerCase().includes(searchQuery) ||
