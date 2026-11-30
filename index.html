@@ -84,7 +84,7 @@
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="css/styles.css?v=41">
+  <link rel="stylesheet" href="css/styles.css?v=43">
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased h-screen overflow-hidden flex flex-col selection:bg-brand-600 selection:text-white">
 
@@ -1204,14 +1204,54 @@
               <table class="w-full text-left text-xs text-slate-300">
                 <thead id="calling-thead" class="bg-slate-950/80 text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-800">
                   <tr>
-                    <th class="py-3 px-3.5">Client ID</th>
-                    <th class="py-3 px-3.5">Merchant Name</th>
-                    <th class="py-3 px-3.5">Mobile</th>
-                    <th class="py-3 px-3.5">Service</th>
-                    <th class="py-3 px-3.5 text-right">7-Day Sales (₹)</th>
-                    <th class="py-3 px-3.5 text-center">7-Day Txns</th>
-                    <th class="py-3 px-3.5">Inactivity / Target Status</th>
-                    <th class="py-3 px-3.5 text-center">Follow-ups</th>
+                    <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('clientId')" title="Click to sort by Client ID">
+                      <div class="flex items-center gap-1">
+                        <span>Client ID</span>
+                        <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 sort-icon ml-1 inline-block shrink-0"></i>
+                      </div>
+                    </th>
+                    <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('clientName')" title="Click to sort by Merchant Name">
+                      <div class="flex items-center gap-1">
+                        <span>Merchant Name</span>
+                        <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 sort-icon ml-1 inline-block shrink-0"></i>
+                      </div>
+                    </th>
+                    <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('mobile')" title="Click to sort by Mobile">
+                      <div class="flex items-center gap-1">
+                        <span>Mobile</span>
+                        <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 sort-icon ml-1 inline-block shrink-0"></i>
+                      </div>
+                    </th>
+                    <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('primaryService')" title="Click to sort by Service">
+                      <div class="flex items-center gap-1">
+                        <span>Service</span>
+                        <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 sort-icon ml-1 inline-block shrink-0"></i>
+                      </div>
+                    </th>
+                    <th class="py-3 px-3.5 text-right cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('volume')" title="Click to sort by 7-Day Sales">
+                      <div class="flex items-center justify-end gap-1">
+                        <span>7-Day Sales (₹)</span>
+                        <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 sort-icon ml-1 inline-block shrink-0"></i>
+                      </div>
+                    </th>
+                    <th class="py-3 px-3.5 text-center cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('txnCount')" title="Click to sort by 7-Day Transactions">
+                      <div class="flex items-center justify-center gap-1">
+                        <span>7-Day Txns</span>
+                        <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 sort-icon ml-1 inline-block shrink-0"></i>
+                      </div>
+                    </th>
+                    <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('inactiveDays')" title="Click to sort by Inactivity / Target Status">
+                      <div class="flex items-center gap-1">
+                        <span>Inactivity / Target Status</span>
+                        <i data-lucide="arrow-down" class="w-3.5 h-3.5 text-brand-400 sort-icon ml-1 inline-block shrink-0"></i>
+                      </div>
+                    </th>
+                    <th class="py-3 px-3.5 text-center cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('followupsCount')" title="Click to sort by Follow-ups">
+                      <div class="flex items-center justify-center gap-1">
+                        <span>Follow-ups</span>
+                        <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 sort-icon ml-1 inline-block shrink-0"></i>
+                      </div>
+                    </th>
                     <th class="py-3 px-3.5 text-center">Action</th>
                   </tr>
                 </thead>
@@ -2155,17 +2195,17 @@
   </div>
 
   <!-- =========================================================================
-       5. APPLICATION JAVASCRIPT MODULES (v38 Layout Polish & Footer Contrast)
+       5. APPLICATION JAVASCRIPT MODULES (v43 Calling Sort & Style Polish)
        ========================================================================= -->
-  <script src="js/config.js?v=41"></script>
-  <script src="js/api.js?v=41"></script>
-  <script src="js/auth.js?v=41"></script>
-  <script src="js/dashboard.js?v=41"></script>
-  <script src="js/services.js?v=41"></script>
-  <script src="js/calling.js?v=41"></script>
-  <script src="js/reports.js?v=41"></script>
-  <script src="js/admin.js?v=41"></script>
-  <script src="js/app.js?v=41"></script>
+  <script src="js/config.js?v=43"></script>
+  <script src="js/api.js?v=43"></script>
+  <script src="js/auth.js?v=43"></script>
+  <script src="js/dashboard.js?v=43"></script>
+  <script src="js/services.js?v=43"></script>
+  <script src="js/calling.js?v=43"></script>
+  <script src="js/reports.js?v=43"></script>
+  <script src="js/admin.js?v=43"></script>
+  <script src="js/app.js?v=43"></script>
 
   <!-- PWA Service Worker Registration (Runs over HTTP/HTTPS) -->
   <script>

@@ -20,6 +20,22 @@ const Calling = {
   isRecording: false,
   recInterval: null,
   recSeconds: 0,
+  sortColumn: 'inactiveDays',
+  sortDirection: 'desc',
+
+  sortTable(column) {
+    if (this.sortColumn === column) {
+      this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
+    } else {
+      this.sortColumn = column;
+      if (['volume', 'txnCount', 'inactiveDays', 'followupsCount'].includes(column)) {
+        this.sortDirection = 'desc';
+      } else {
+        this.sortDirection = 'asc';
+      }
+    }
+    this.renderCurrentView();
+  },
 
   hasValidMobile(mobile) {
     if (!mobile) return false;
@@ -214,19 +230,68 @@ const Calling = {
   renderStandardTableHeaders() {
     const thead = document.getElementById('calling-thead');
     if (!thead) return;
+
+    const getSortIcon = (col) => {
+      if (this.sortColumn === col) {
+        return `<i data-lucide="${this.sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'}" class="w-3.5 h-3.5 text-brand-400 sort-icon ml-1 inline-block shrink-0"></i>`;
+      }
+      return `<i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 sort-icon ml-1 inline-block shrink-0"></i>`;
+    };
+
     thead.innerHTML = `
       <tr>
-        <th class="py-3 px-3.5">Client ID</th>
-        <th class="py-3 px-3.5">Merchant Name</th>
-        <th class="py-3 px-3.5">Mobile</th>
-        <th class="py-3 px-3.5">Service</th>
-        <th class="py-3 px-3.5 text-right">7-Day Sales (₹)</th>
-        <th class="py-3 px-3.5 text-center">7-Day Txns</th>
-        <th class="py-3 px-3.5">Inactivity / Target Status</th>
-        <th class="py-3 px-3.5 text-center">Follow-ups</th>
+        <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('clientId')" title="Click to sort by Client ID">
+          <div class="flex items-center gap-1">
+            <span>Client ID</span>
+            ${getSortIcon('clientId')}
+          </div>
+        </th>
+        <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('clientName')" title="Click to sort by Merchant Name">
+          <div class="flex items-center gap-1">
+            <span>Merchant Name</span>
+            ${getSortIcon('clientName')}
+          </div>
+        </th>
+        <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('mobile')" title="Click to sort by Mobile">
+          <div class="flex items-center gap-1">
+            <span>Mobile</span>
+            ${getSortIcon('mobile')}
+          </div>
+        </th>
+        <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('primaryService')" title="Click to sort by Service">
+          <div class="flex items-center gap-1">
+            <span>Service</span>
+            ${getSortIcon('primaryService')}
+          </div>
+        </th>
+        <th class="py-3 px-3.5 text-right cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('volume')" title="Click to sort by 7-Day Sales">
+          <div class="flex items-center justify-end gap-1">
+            <span>7-Day Sales (₹)</span>
+            ${getSortIcon('volume')}
+          </div>
+        </th>
+        <th class="py-3 px-3.5 text-center cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('txnCount')" title="Click to sort by 7-Day Transactions">
+          <div class="flex items-center justify-center gap-1">
+            <span>7-Day Txns</span>
+            ${getSortIcon('txnCount')}
+          </div>
+        </th>
+        <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('inactiveDays')" title="Click to sort by Inactivity / Target Status">
+          <div class="flex items-center gap-1">
+            <span>Inactivity / Target Status</span>
+            ${getSortIcon('inactiveDays')}
+          </div>
+        </th>
+        <th class="py-3 px-3.5 text-center cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('followupsCount')" title="Click to sort by Follow-ups">
+          <div class="flex items-center justify-center gap-1">
+            <span>Follow-ups</span>
+            ${getSortIcon('followupsCount')}
+          </div>
+        </th>
         <th class="py-3 px-3.5 text-center">Action</th>
       </tr>
     `;
+    if (window.lucide) lucide.createIcons();
   },
 
   renderQueueRows(clients, mode = 'today') {
@@ -241,27 +306,71 @@ const Calling = {
       return;
     }
 
-    tbody.innerHTML = clients.map(c => {
-      let inactiveDays = c.inactiveDays;
-      if (inactiveDays === undefined && c.lastTxnDate) {
+    const getInactiveDays = (c) => {
+      let days = c.inactiveDays;
+      if (days === undefined && c.lastTxnDate) {
         const parts = String(c.lastTxnDate).substring(0, 10).split('-');
         if (parts.length === 3) {
           const d = new Date(parts[0], parts[1] - 1, parts[2]);
-          inactiveDays = Math.max(0, Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24)));
+          days = Math.max(0, Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24)));
         }
       }
-      if (inactiveDays === undefined || isNaN(inactiveDays)) inactiveDays = 999;
+      if (days === undefined || isNaN(days)) days = 999;
+      return Number(days);
+    };
 
+    const col = this.sortColumn || 'inactiveDays';
+    const isAsc = this.sortDirection === 'asc';
+
+    const sortedClients = [...clients].sort((a, b) => {
+      if (col === 'volume') {
+        const aVal = Number(a.sevenDaySales?.volume || 0);
+        const bVal = Number(b.sevenDaySales?.volume || 0);
+        return isAsc ? aVal - bVal : bVal - aVal;
+      }
+      if (col === 'txnCount') {
+        const aVal = Number(a.sevenDaySales?.count || 0);
+        const bVal = Number(b.sevenDaySales?.count || 0);
+        return isAsc ? aVal - bVal : bVal - aVal;
+      }
+      if (col === 'followupsCount') {
+        const aVal = Number(a.followupsCount || 0);
+        const bVal = Number(b.followupsCount || 0);
+        return isAsc ? aVal - bVal : bVal - aVal;
+      }
+      if (col === 'inactiveDays') {
+        const aVal = getInactiveDays(a);
+        const bVal = getInactiveDays(b);
+        return isAsc ? aVal - bVal : bVal - aVal;
+      }
+      if (col === 'primaryService') {
+        const aStr = String(a.primaryService || 'General').toLowerCase();
+        const bStr = String(b.primaryService || 'General').toLowerCase();
+        return isAsc ? aStr.localeCompare(bStr) : bStr.localeCompare(aStr);
+      }
+      if (col === 'clientId') {
+        const aStr = String(a.clientId || '').toLowerCase();
+        const bStr = String(b.clientId || '').toLowerCase();
+        return isAsc ? aStr.localeCompare(bStr, undefined, { numeric: true }) : bStr.localeCompare(aStr, undefined, { numeric: true });
+      }
+      const aStr = String(a[col] || '').toLowerCase();
+      const bStr = String(b[col] || '').toLowerCase();
+      return isAsc ? aStr.localeCompare(bStr) : bStr.localeCompare(aStr);
+    });
+
+    tbody.innerHTML = sortedClients.map(c => {
+      const inactiveDays = getInactiveDays(c);
       const vol7 = Number(c.sevenDaySales?.volume || 0);
       const txns7 = Number(c.sevenDaySales?.count || 0);
       const isLocked = c.status === 'Locked' || (c.followupsCount || 0) >= 5;
       const isConverted = c.status === 'Converted';
 
-      let statusBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Active</span>`;
+      // Status badge in Follow-ups column: Active badge removed completely per requirement
+      let statusBadge = '';
       if (isLocked) {
-        statusBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">Locked</span>`;
+        statusBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-500 dark:text-rose-400 border border-rose-500/20">Locked</span>`;
       } else if (isConverted) {
-        statusBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">Converted</span>`;
+        statusBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border border-indigo-500/20">Converted</span>`;
       }
 
       // Highlight Badge
@@ -308,10 +417,12 @@ const Calling = {
             ${Config.getServiceBadgeHtml(c.primaryService || 'General')}
           </td>
           <td class="py-3 px-3.5 text-right font-mono font-bold whitespace-nowrap">
-            ${vol7 === 0 ? '<span class="text-rose-400">₹0</span>' : `<span class="text-emerald-400">₹${vol7.toLocaleString('en-IN')}</span>`}
+            ${vol7 === 0 
+              ? '<span class="inline-block px-2 py-0.5 rounded-md font-mono font-semibold text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/60 calling-vol-zero">₹0</span>' 
+              : `<span class="inline-block px-2.5 py-0.5 rounded-md font-mono font-extrabold text-xs bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 calling-vol-badge">₹${vol7.toLocaleString('en-IN')}</span>`}
           </td>
           <td class="py-3 px-3.5 text-center whitespace-nowrap">
-            <span class="px-2 py-0.5 rounded-lg text-xs font-semibold ${txns7 === 0 ? 'bg-rose-500/10 text-rose-400' : 'bg-slate-800 text-slate-300'}">
+            <span class="inline-block px-2.5 py-0.5 rounded-lg text-xs font-semibold ${txns7 === 0 ? 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
               ${txns7} Txns
             </span>
           </td>
@@ -320,7 +431,7 @@ const Calling = {
           </td>
           <td class="py-3 px-3.5 text-center whitespace-nowrap">
             <div class="flex items-center justify-center gap-1.5">
-              <span class="font-bold text-xs ${isLocked ? 'text-rose-400 font-extrabold' : 'text-slate-300'}">
+              <span class="font-bold text-xs ${isLocked ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-slate-700 dark:text-slate-300'}">
                 ${c.followupsCount || 0} / 5
               </span>
               ${statusBadge}
