@@ -1103,3 +1103,30 @@ html.light th.cursor-pointer:hover .sort-icon {
 #serviceClientStatusChart {
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.05));
 }
+
+
+/* Date Input Polish for Dark & Light Mode */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+  filter: invert(0.8);
+  transition: opacity 0.15s;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
+html.light input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: none;
+  opacity: 0.8;
+}
+
+html.light input[type="date"] {
+  color: #0f172a !important;
+}
+
+html.light .table-filter-toolbar .bg-slate-900 {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}

@@ -55,7 +55,16 @@ const Services = {
     const subtitle = document.getElementById('service-view-subtitle');
     if (subtitle) subtitle.textContent = `Dedicated live monitoring & transactions matrix for ${serviceName}.`;
 
-    // Reset date filter and sorting state
+    // Strictly determine Calendar Today & Calendar Yesterday (No arbitrary fallbacks)
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    this.systemTodayDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+    const yDate = new Date(now);
+    yDate.setDate(now.getDate() - 1);
+    this.systemYesterdayDate = `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
+
+    // Reset date filter and sorting state to default Yesterday
     this.activeDateFilter = 'yesterday';
     this.customFromDate = '';
     this.customToDate = '';
@@ -66,27 +75,9 @@ const Services = {
     const fromInput = document.getElementById('service-from-date');
     const toInput = document.getElementById('service-to-date');
     const searchInput = document.getElementById('service-search-input');
-    if (fromInput) fromInput.value = '';
-    if (toInput) toInput.value = '';
-    if (searchInput) searchInput.value = '';
-
-    // Determine Today & Yesterday
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    this.systemTodayDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-
-    // Default to closed business date from Dashboard if available
-    if (window.Dashboard && Dashboard.systemYesterdayDate) {
-      this.systemYesterdayDate = Dashboard.systemYesterdayDate;
-    } else {
-      const yDate = new Date(now);
-      yDate.setDate(now.getDate() - 1);
-      this.systemYesterdayDate = `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
-    }
-
-    // Set custom date inputs to default Yesterday
     if (fromInput) fromInput.value = this.systemYesterdayDate;
     if (toInput) toInput.value = this.systemYesterdayDate;
+    if (searchInput) searchInput.value = '';
 
     // Elements
     const volElem = document.getElementById('service-view-total-vol');
@@ -125,13 +116,6 @@ const Services = {
 
       if (immediateSales.length > 0) {
         this.allServiceSales = immediateSales;
-        // Auto-adjust yesterday to latest available date for this specific service
-        const sDates = [...new Set(immediateSales.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
-        if (sDates.length > 0 && !sDates.includes(this.systemYesterdayDate)) {
-          this.systemYesterdayDate = sDates[0];
-          if (fromInput) fromInput.value = this.systemYesterdayDate;
-          if (toInput) toInput.value = this.systemYesterdayDate;
-        }
         this.updatePillUI();
         this.renderFilteredView();
         hasPreRendered = true;
@@ -209,15 +193,6 @@ const Services = {
 
         if (sales.length > 0) {
           this.allServiceSales = sales;
-
-          // Auto-adjust yesterday if recent sales exist but calendar yesterday doesn't match
-          const sDates = [...new Set(sales.map(d => Config.toIsoDate(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
-          if (sDates.length > 0 && !sDates.includes(this.systemYesterdayDate)) {
-            this.systemYesterdayDate = sDates[0];
-            if (fromInput) fromInput.value = this.systemYesterdayDate;
-            if (toInput) toInput.value = this.systemYesterdayDate;
-          }
-
           this.updatePillUI();
           this.renderFilteredView();
         }
@@ -251,9 +226,10 @@ const Services = {
 
   applyQuickFilter(range) {
     this.activeDateFilter = range;
+    const fromInput = document.getElementById('service-from-date');
+    const toInput = document.getElementById('service-to-date');
+
     if (range === 'yesterday') {
-      const fromInput = document.getElementById('service-from-date');
-      const toInput = document.getElementById('service-to-date');
       if (fromInput) fromInput.value = this.systemYesterdayDate || '';
       if (toInput) toInput.value = this.systemYesterdayDate || '';
       this.customFromDate = '';
@@ -261,8 +237,6 @@ const Services = {
     } else if (range === 'all') {
       this.customFromDate = '';
       this.customToDate = '';
-      const fromInput = document.getElementById('service-from-date');
-      const toInput = document.getElementById('service-to-date');
       if (fromInput) fromInput.value = '';
       if (toInput) toInput.value = '';
     }
@@ -271,9 +245,11 @@ const Services = {
     this.renderFilteredView();
   },
 
-  applyCustomDateFilter() {
-    const from = document.getElementById('service-from-date')?.value;
-    const to = document.getElementById('service-to-date')?.value;
+  async applyCustomDateFilter() {
+    const fromInput = document.getElementById('service-from-date');
+    const toInput = document.getElementById('service-to-date');
+    let from = fromInput?.value ? fromInput.value.trim() : '';
+    let to = toInput?.value ? toInput.value.trim() : '';
 
     if (!from && !to) {
       if (window.Swal) {
@@ -284,11 +260,60 @@ const Services = {
       return;
     }
 
-    this.customFromDate = from || '';
-    this.customToDate = to || '';
+    // Auto-fill single-sided date selection
+    if (from && !to) {
+      to = from;
+      if (toInput) toInput.value = to;
+    } else if (!from && to) {
+      from = to;
+      if (fromInput) fromInput.value = from;
+    }
+
+    // Auto-swap if start date is after end date
+    if (from && to && from > to) {
+      const temp = from;
+      from = to;
+      to = temp;
+      if (fromInput) fromInput.value = from;
+      if (toInput) toInput.value = to;
+    }
+
+    this.customFromDate = from;
+    this.customToDate = to;
     this.activeDateFilter = 'custom';
 
     this.updatePillUI();
+
+    // Check if we need to fetch older date range from API
+    const hasDataInRange = (this.allServiceSales || []).some(item => {
+      const d = Config.toIsoDate(item.isoDate || item.date);
+      return d && d >= from && d <= to;
+    });
+
+    if (!hasDataInRange && window.Api) {
+      try {
+        const remoteData = await Api.get('getServiceData', {
+          service: this.currentService,
+          fromDate: from,
+          toDate: to
+        }, { bypassCache: true });
+
+        if (remoteData && Array.isArray(remoteData.transactions) && remoteData.transactions.length > 0) {
+          const existingIds = new Set(this.allServiceSales.map(t => t.txnId || `${t.clientId}_${t.date}_${t.volume}`));
+          remoteData.transactions.forEach(t => {
+            if (Config.isPaymentGatewayUser(t.clientName, t.mobile)) return;
+            const key = t.txnId || `${t.clientId}_${t.date}_${t.volume}`;
+            if (!existingIds.has(key)) {
+              this.allServiceSales.push(t);
+              existingIds.add(key);
+            }
+          });
+        }
+      } catch (e) {
+        console.warn('Could not fetch custom date range from API:', e);
+      }
+    }
+
     this.renderFilteredView();
   },
 
@@ -704,13 +729,21 @@ const Services = {
     if (filterTag) {
       let label = 'All Transactions';
       if (this.activeDateFilter === 'yesterday') {
-        const dispYest = Config.formatDateDisplay ? Config.formatDateDisplay(this.systemYesterdayDate) : this.systemYesterdayDate;
+        const dispYest = Config.formatDisplayDate ? Config.formatDisplayDate(this.systemYesterdayDate) : this.systemYesterdayDate;
         label = `Yesterday (${dispYest})`;
       } else if (this.activeDateFilter === 'today') {
-        const dispToday = Config.formatDateDisplay ? Config.formatDateDisplay(this.systemTodayDate) : this.systemTodayDate;
+        const dispToday = Config.formatDisplayDate ? Config.formatDisplayDate(this.systemTodayDate) : this.systemTodayDate;
         label = `Today (${dispToday})`;
       } else if (this.activeDateFilter === 'custom') {
-        label = `${this.customFromDate || 'Start'} to ${this.customToDate || 'End'}`;
+        const dispFrom = Config.formatDisplayDate ? Config.formatDisplayDate(this.customFromDate) : this.customFromDate;
+        const dispTo = Config.formatDisplayDate ? Config.formatDisplayDate(this.customToDate) : this.customToDate;
+        if (dispFrom && dispTo && dispFrom === dispTo) {
+          label = dispFrom;
+        } else if (dispFrom && dispTo) {
+          label = `${dispFrom} to ${dispTo}`;
+        } else {
+          label = dispFrom || dispTo || 'Custom Range';
+        }
       }
       filterTag.textContent = `${label} • ${this.filteredServiceSales.length} records`;
     }
@@ -723,9 +756,20 @@ const Services = {
     const tbody = document.getElementById('service-sales-tbody');
     if (tbody) {
       if (this.filteredServiceSales.length === 0) {
+        let msg = '';
+        if (this.activeDateFilter === 'yesterday') {
+          const dispYest = Config.formatDisplayDate ? Config.formatDisplayDate(this.systemYesterdayDate) : this.systemYesterdayDate;
+          msg = `No records found for Yesterday (${dispYest}).`;
+        } else if (this.activeDateFilter === 'custom') {
+          const dispFrom = Config.formatDisplayDate ? Config.formatDisplayDate(this.customFromDate) : this.customFromDate;
+          const dispTo = Config.formatDisplayDate ? Config.formatDisplayDate(this.customToDate) : this.customToDate;
+          msg = `No records found for ${dispFrom === dispTo ? dispFrom : dispFrom + ' to ' + dispTo}.`;
+        } else {
+          msg = `No records found for ${this.currentService}.`;
+        }
+
         if (this.allServiceSales.length > 0) {
-          const dispYest = Config.formatDateDisplay ? Config.formatDateDisplay(this.systemYesterdayDate) : this.systemYesterdayDate;
-          tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium">No records found for ${this.activeDateFilter === 'yesterday' ? 'Yesterday (' + dispYest + ')' : this.activeDateFilter}. <button onclick="Services.applyQuickFilter('all')" class="underline text-brand-400 font-bold ml-1 cursor-pointer">Click here to view all ${this.allServiceSales.length} records</button></td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400 font-medium">${msg} <button onclick="Services.applyQuickFilter('all')" class="underline text-brand-400 font-bold ml-1 cursor-pointer">Click here to view all ${this.allServiceSales.length} records</button></td></tr>`;
         } else {
           tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-500 font-medium">No transactions found for ${this.currentService}.</td></tr>`;
         }

@@ -209,11 +209,11 @@ const Dashboard = {
     // Determine Today & Yesterday date strings
     const now = new Date();
     const pad = (n) => String(n).padStart(2, '0');
-    this.systemTodayDate = data.kpis?.today?.date || `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    this.systemTodayDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 
     const yDate = new Date(now);
     yDate.setDate(now.getDate() - 1);
-    this.systemYesterdayDate = data.kpis?.yesterday?.date || `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
+    this.systemYesterdayDate = `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
 
     // Filter master sales data: skip payment gateway users and keep only Success for Emitra Mobile App
     const rawSales = data.recentSales || [];
@@ -231,13 +231,6 @@ const Dashboard = {
       return true;
     });
 
-    // Fallback: If yesterday date is not set, use latest recorded date
-    if (!this.systemYesterdayDate && this.allSalesData.length > 0) {
-      const dates = [...new Set(this.allSalesData.map(d => this.toIso(d.isoDate || d.date)).filter(Boolean))].sort().reverse();
-      if (dates.length > 0) {
-        this.systemYesterdayDate = dates[0];
-      }
-    }
 
     // Initialize custom date inputs to Yesterday
     const fromInput = document.getElementById('dash-date-from');

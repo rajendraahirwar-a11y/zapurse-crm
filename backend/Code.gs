@@ -1581,12 +1581,8 @@ function getInitialDataHandler(params) {
   }
   const availableDates = Object.keys(distinctDateMap).sort().reverse();
 
-  // If calendar yesterday has data, use it; otherwise use the latest closed date present in allSales (<= todayStr or latest)
+  // Calendar yesterday is strictly yestStr (calendar day before today)
   let effectiveYestStr = yestStr;
-  if (!distinctDateMap[yestStr] && availableDates.length > 0) {
-    const closedDate = availableDates.find(function (d) { return d < todayStr; }) || availableDates[0];
-    if (closedDate) effectiveYestStr = closedDate;
-  }
 
   let yesterdaySales = { volume: 0, count: 0 };
   let todaySales = { volume: 0, count: 0 };
@@ -1833,8 +1829,8 @@ function getInitialDataHandler(params) {
     });
   }
 
-  yesterdaySales.date = effectiveYestStr;
-  yesterdaySales.displayDate = formatTransactionDate(effectiveYestStr);
+  yesterdaySales.date = yestStr;
+  yesterdaySales.displayDate = formatTransactionDate(yestStr);
   todaySales.date = todayStr;
   todaySales.displayDate = formatTransactionDate(todayStr);
 

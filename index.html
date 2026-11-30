@@ -73,7 +73,7 @@
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="css/styles.css?v=39">
+  <link rel="stylesheet" href="css/styles.css?v=40">
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased h-screen overflow-hidden flex flex-col selection:bg-brand-600 selection:text-white">
 
@@ -917,13 +917,13 @@
                 <!-- Custom From Date Input -->
                 <div class="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-700/80">
                   <span class="text-slate-400 text-xs font-medium">From:</span>
-                  <input type="date" id="service-from-date" class="bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none font-mono">
+                  <input type="date" id="service-from-date" onchange="Services.applyCustomDateFilter()" onkeydown="if(event.key==='Enter') Services.applyCustomDateFilter()" class="bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none font-mono cursor-pointer">
                 </div>
 
                 <!-- Custom To Date Input -->
                 <div class="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-700/80">
                   <span class="text-slate-400 text-xs font-medium">To:</span>
-                  <input type="date" id="service-to-date" class="bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none font-mono">
+                  <input type="date" id="service-to-date" onchange="Services.applyCustomDateFilter()" onkeydown="if(event.key==='Enter') Services.applyCustomDateFilter()" class="bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none font-mono cursor-pointer">
                 </div>
 
                 <!-- Apply Button -->
@@ -2154,15 +2154,15 @@
   <!-- =========================================================================
        5. APPLICATION JAVASCRIPT MODULES (v38 Layout Polish & Footer Contrast)
        ========================================================================= -->
-  <script src="js/config.js?v=39"></script>
-  <script src="js/api.js?v=39"></script>
-  <script src="js/auth.js?v=39"></script>
-  <script src="js/dashboard.js?v=39"></script>
-  <script src="js/services.js?v=39"></script>
-  <script src="js/calling.js?v=39"></script>
-  <script src="js/reports.js?v=39"></script>
-  <script src="js/admin.js?v=39"></script>
-  <script src="js/app.js?v=39"></script>
+  <script src="js/config.js?v=40"></script>
+  <script src="js/api.js?v=40"></script>
+  <script src="js/auth.js?v=40"></script>
+  <script src="js/dashboard.js?v=40"></script>
+  <script src="js/services.js?v=40"></script>
+  <script src="js/calling.js?v=40"></script>
+  <script src="js/reports.js?v=40"></script>
+  <script src="js/admin.js?v=40"></script>
+  <script src="js/app.js?v=40"></script>
 
   <!-- PWA Service Worker Registration (Runs over HTTP/HTTPS) -->
   <script>
