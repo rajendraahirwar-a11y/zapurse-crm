@@ -2230,19 +2230,17 @@ function getClientsHandler(params) {
   const todayStr = fastFormatDate(now);
 
   // Admin Calling Target Rules
-  const inactiveDaysLimit = params.inactiveDays
-    ? Number(params.inactiveDays)
-    : Number(configMap["Calling_Inactive_Days"]) || 3;
-  const targetMode =
-    params.targetMode || configMap["Calling_Target_Mode"] || "inactivity";
-  const baselineMonths =
-    Number(params.baselineMonths) ||
-    Number(configMap["Calling_Baseline_Months"]) ||
-    3;
-  const minDailyTarget =
-    Number(params.minDailyTarget) ||
-    Number(configMap["Calling_Min_Daily_Target"]) ||
-    0;
+  // Performance Evaluation Period is the single base period (e.g. 3 days, 4 days, etc.)
+  const clientPerfPeriod = Number(configMap["Client_Perf_Period_Days"]) || Number(params.evalPeriodDays) || 3;
+  const evalPeriodDays = clientPerfPeriod;
+
+  // Target Mode: 'yes' (or 'target_based') vs 'no' (or 'inactivity')
+  const targetModeParam = String(params.targetMode || configMap["Calling_Target_Mode"] || "no").toLowerCase();
+  const isTargetEnabled = (targetModeParam === "yes" || targetModeParam === "target_based");
+
+  // Inactivity days limit strictly equals evaluation period (e.g. 3 days)
+  const inactiveDaysLimit = evalPeriodDays;
+
   const includeToday = params.includeToday === "true";
   const serviceFilter = params.service || "ALL";
   const searchQuery = params.search ? params.search.toLowerCase() : "";
@@ -2255,14 +2253,14 @@ function getClientsHandler(params) {
   d7.setDate(now.getDate() - 7);
   const date7Cutoff = fastFormatDate(d7);
 
-  // 2. Last N Days (inactivity / target window)
+  // 2. Performance Evaluation Period (Last N Days, e.g. 3 days)
   const dN = new Date();
   dN.setDate(now.getDate() - inactiveDaysLimit);
   const dateNCutoff = fastFormatDate(dN);
 
-  // 3. Baseline past months (e.g. 3 months = 90 days)
+  // 3. Baseline past 3 months (90 days) for target calculation
   const dBase = new Date();
-  dBase.setDate(now.getDate() - baselineMonths * 30);
+  dBase.setDate(now.getDate() - 90);
   const dateBaseCutoff = fastFormatDate(dBase);
 
   // Pre-aggregate each client's sales metrics from Master Sales
@@ -2402,39 +2400,49 @@ function getClientsHandler(params) {
       }
     }
 
-    // Expected daily target calculation
-    const baselineDays = Math.max(1, baselineMonths * 30);
-    const calculatedDailyAvg = sm.volBaseline / baselineDays;
-    const expectedDaily = Math.max(minDailyTarget, calculatedDailyAvg);
-    const expectedNDaysVol = expectedDaily * inactiveDaysLimit;
+    // Target calculation: Previous 3 Months (90 days) Sales
+    // Monthly Average = sm.volBaseline / 3
+    // Daily Sales Target = Monthly Average / 30 = sm.volBaseline / 90
+    const calculatedDailyAvg = sm.volBaseline / 90;
+    const expectedDaily = calculatedDailyAvg;
+    const expectedNDaysVol = expectedDaily * evalPeriodDays;
 
     let isCallingRequired = false;
     let callingTag = "";
     let callingReason = "";
     let shortfall = 0;
 
-    if (sm.volNDays === 0) {
-      // Complete zero sales in last N days
-      isCallingRequired = true;
-      callingTag = "Zero Sales";
-      callingReason =
-        "0 Sales (" +
-        (inactiveDays === 999
-          ? "No recent txns"
-          : `${inactiveDays}d inactive`) +
-        ")";
-    } else if (
-      targetMode === "target_based" &&
-      sm.volNDays < expectedNDaysVol
-    ) {
-      // Sales fell below target
-      isCallingRequired = true;
-      shortfall = Math.round(expectedNDaysVol - sm.volNDays);
-      callingTag = "Target Shortfall";
-      callingReason =
-        "₹" +
-        shortfall.toLocaleString("en-IN") +
-        " below target";
+    if (!isTargetEnabled) {
+      // Option 'No': Zero sales within Performance Evaluation Period
+      if (sm.volNDays === 0) {
+        isCallingRequired = true;
+        callingTag = "Zero Sales";
+        callingReason =
+          "0 Sales (" +
+          (inactiveDays === 999
+            ? "No recent txns"
+            : `${inactiveDays}d inactive`) +
+          ")";
+      }
+    } else {
+      // Option 'Yes': 3-Month Daily Target Benchmark
+      if (sm.volNDays === 0) {
+        isCallingRequired = true;
+        callingTag = "Zero Sales";
+        shortfall = Math.round(expectedNDaysVol > 0 ? expectedNDaysVol : expectedDaily);
+        callingReason =
+          "0 Sales (Target: ₹" +
+          Math.round(expectedDaily).toLocaleString("en-IN") +
+          "/day)";
+      } else if (sm.volNDays < expectedNDaysVol) {
+        isCallingRequired = true;
+        shortfall = Math.round(expectedNDaysVol - sm.volNDays);
+        callingTag = "Target Shortfall";
+        callingReason =
+          "₹" +
+          shortfall.toLocaleString("en-IN") +
+          " below target";
+      }
     }
 
     // Filter: Include clients who need calling, or if user explicitly searched or filtered by custom date
@@ -2503,14 +2511,12 @@ function getClientsHandler(params) {
       followupsDue: followupsDueCount,
     },
     activeRule: {
-      inactiveDays: inactiveDaysLimit,
-      targetMode: targetMode,
-      baselineMonths: baselineMonths,
-      minDailyTarget: minDailyTarget,
-      ruleText:
-        targetMode === "target_based"
-          ? `Target Retention: Last ${inactiveDaysLimit}d sales below target (${baselineMonths}M baseline)`
-          : `Inactivity Retention: Zero sales in last ${inactiveDaysLimit} days`,
+      evalPeriodDays: evalPeriodDays,
+      targetMode: isTargetEnabled ? "yes" : "no",
+      isTargetEnabled: isTargetEnabled,
+      ruleText: isTargetEnabled
+        ? `3-Month Daily Target Benchmark (${evalPeriodDays}d Eval)`
+        : `Zero Sales Retention (${evalPeriodDays}d Eval)`,
     },
   };
 }
@@ -2681,15 +2687,10 @@ function getAdminConfigHandler() {
   // Client Performance Evaluation Period for Home Page
   config.clientPerfPeriod = Number(config["Client_Perf_Period_Days"]) || 3;
 
-  // Calling Target Rules
-  config.callingInactiveDays = Number(config["Calling_Inactive_Days"]) || 3;
-  config.callingTargetMode = config["Calling_Target_Mode"] || "inactivity";
-  config.callingBaselineMonths = Number(config["Calling_Baseline_Months"]) || 3;
-  config.callingMinDailyTarget =
-    Number(config["Calling_Min_Daily_Target"]) || 0;
+  // Calling Target Rules (Yes / No)
+  const targetModeRaw = String(config["Calling_Target_Mode"] || "no").toLowerCase();
+  config.callingTargetMode = (targetModeRaw === "yes" || targetModeRaw === "target_based") ? "yes" : "no";
   config.maxFollowupLimit = Number(config["Max_Followup_Limit"]) || 5;
-  config.yearlyMinSalesCondition =
-    Number(config["Yearly_Min_Sales_Condition"]) || 50000;
   config.services = config["Services_List"] || CONFIG.SERVICE_TYPES;
 
   let users = [];

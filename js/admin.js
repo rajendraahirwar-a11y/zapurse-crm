@@ -28,26 +28,25 @@ const Admin = {
       this.renderQuestions(this.configState.dynamicQuestions || Config.DEFAULT_QUESTIONS);
 
       // Sub-tab 3: System Settings
-      document.getElementById('setting-max-followup').value = this.configState.maxFollowupLimit || 5;
-      document.getElementById('setting-min-sales').value = this.configState.yearlyMinSalesCondition || 50000;
-      document.getElementById('setting-services-list').value = (this.configState.services || Config.DEFAULT_SERVICES).join(', ');
+      const followupInput = document.getElementById('setting-max-followup');
+      if (followupInput) followupInput.value = this.configState.maxFollowupLimit || 5;
 
-      // Client Performance Evaluation Period
+      // Client Performance Evaluation Period (Home Page & Inactivity Base)
       const perfSelect = document.getElementById('setting-client-perf-period');
+      const evalDays = Number(this.configState.clientPerfPeriod || this.configState.Client_Perf_Period_Days || 3);
       if (perfSelect) {
-        perfSelect.value = String(this.configState.clientPerfPeriod || this.configState.Client_Perf_Period_Days || 3);
+        perfSelect.value = String(evalDays);
       }
+      this.handleEvalPeriodChange(evalDays);
 
-      // Calling Target Rules
-      const inactInput = document.getElementById('setting-calling-inactive-days');
-      const modeSelect = document.getElementById('setting-calling-target-mode');
-      const baseSelect = document.getElementById('setting-calling-baseline-months');
-      const minTgtInput = document.getElementById('setting-calling-min-target');
+      // Calling Target Rules (Yes / No)
+      const rawTargetMode = String(this.configState.callingTargetMode || 'no').toLowerCase();
+      const initialMode = (rawTargetMode === 'yes' || rawTargetMode === 'target_based') ? 'yes' : 'no';
+      this.setTargetMode(initialMode);
 
-      if (inactInput) inactInput.value = this.configState.callingInactiveDays || 3;
-      if (modeSelect) modeSelect.value = this.configState.callingTargetMode || 'inactivity';
-      if (baseSelect) baseSelect.value = this.configState.callingBaselineMonths || 3;
-      if (minTgtInput) minTgtInput.value = this.configState.callingMinDailyTarget || 0;
+      // Render Fintech Services Checkboxes
+      const activeServices = this.configState.services || Config.DEFAULT_SERVICES;
+      this.renderServicesCheckboxes(activeServices);
 
       // Sub-tab 4: Connection
       document.getElementById('admin-api-url-input').value = Config.getApiUrl();
@@ -486,31 +485,169 @@ const Admin = {
     }
   },
 
-  async saveSystemSettings() {
-    const maxFollowup = document.getElementById('setting-max-followup')?.value || 5;
-    const minSales = document.getElementById('setting-min-sales')?.value || 50000;
-    const servicesStr = document.getElementById('setting-services-list')?.value || '';
-    const services = servicesStr.split(',').map(s => s.trim()).filter(Boolean);
+  setTargetMode(mode) {
+    this.targetMode = mode === 'yes' ? 'yes' : 'no';
+    const radioNo = document.getElementById('target-mode-radio-no');
+    const radioYes = document.getElementById('target-mode-radio-yes');
+    const cardNo = document.getElementById('target-mode-card-no');
+    const cardYes = document.getElementById('target-mode-card-yes');
+    const summaryBox = document.getElementById('target-mode-summary-box');
+    const evalPeriod = document.getElementById('setting-client-perf-period')?.value || '3';
 
+    if (this.targetMode === 'yes') {
+      if (radioYes) radioYes.checked = true;
+      if (radioNo) radioNo.checked = false;
+      cardYes?.classList.add('border-amber-500', 'bg-amber-500/10');
+      cardYes?.classList.remove('border-slate-700', 'bg-slate-900');
+      cardNo?.classList.remove('border-brand-500', 'bg-brand-500/10');
+      cardNo?.classList.add('border-slate-700', 'bg-slate-900');
+
+      if (summaryBox) {
+        summaryBox.className = 'p-3.5 rounded-xl text-xs flex items-center gap-3 transition bg-amber-500/10 border border-amber-500/30 text-amber-200';
+        summaryBox.innerHTML = `
+          <i data-lucide="target" class="w-4 h-4 text-amber-400 shrink-0"></i>
+          <div>
+            <strong class="text-amber-300 font-bold block mb-0.5">Target Benchmark Active (Yes)</strong>
+            <span class="text-slate-300">पिछले 3 महीनों की बिक्री का <strong>Monthly Average ÷ 30</strong> निकाल कर Daily Target बनेगा। जिन क्लाइंट्स ने Last ${evalPeriod} Days में टारगेट पूरा नहीं किया है, वे Calling Queue में आएँगे।</span>
+          </div>
+        `;
+      }
+    } else {
+      if (radioNo) radioNo.checked = true;
+      if (radioYes) radioYes.checked = false;
+      cardNo?.classList.add('border-brand-500', 'bg-brand-500/10');
+      cardNo?.classList.remove('border-slate-700', 'bg-slate-900');
+      cardYes?.classList.remove('border-amber-500', 'bg-amber-500/10');
+      cardYes?.classList.add('border-slate-700', 'bg-slate-900');
+
+      if (summaryBox) {
+        summaryBox.className = 'p-3.5 rounded-xl text-xs flex items-center gap-3 transition bg-emerald-500/10 border border-emerald-500/30 text-emerald-200';
+        summaryBox.innerHTML = `
+          <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+          <div>
+            <strong class="text-emerald-300 font-bold block mb-0.5">Target Inactive (No) — Zero Sales Inactivity Retention Mode</strong>
+            <span class="text-slate-300">Calling Queue केवल <strong>Performance Evaluation Period (Last ${evalPeriod} Days)</strong> में ₹0 बिक्री (Zero Sales) वाले क्लाइंट्स को ही दिखाएगी।</span>
+          </div>
+        `;
+      }
+    }
+    if (window.lucide) lucide.createIcons();
+  },
+
+  handleEvalPeriodChange(val) {
+    document.querySelectorAll('.label-eval-period-text').forEach(el => {
+      el.textContent = `Last ${val} Days`;
+    });
+    if (this.targetMode) {
+      this.setTargetMode(this.targetMode);
+    }
+  },
+
+  renderServicesCheckboxes(activeServices) {
+    const container = document.getElementById('admin-services-checkbox-grid');
+    if (!container) return;
+
+    const allList = [...new Set([...Config.DEFAULT_SERVICES, ...(this.configState?.services || []), ...(activeServices || [])])];
+    this.allAvailableServices = allList;
+
+    container.innerHTML = allList.map(s => {
+      const isChecked = Array.isArray(activeServices) && activeServices.includes(s);
+      return `
+        <label id="srv-cb-card-${s}" class="admin-service-checkbox-card flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer select-none transition ${isChecked ? 'bg-brand-500/10 border-brand-500/40 text-brand-300 font-bold' : 'bg-slate-900 border-slate-700/80 text-slate-300 hover:border-slate-600'}">
+          <input type="checkbox" name="admin-service-checkbox" value="${s}" ${isChecked ? 'checked' : ''} onchange="Admin.onServiceCheckboxChange('${s}')" class="w-4 h-4 rounded text-brand-600 accent-brand-500 cursor-pointer shrink-0">
+          <span class="truncate text-xs font-semibold">${s}</span>
+        </label>
+      `;
+    }).join('');
+
+    this.syncHiddenServicesInput();
+    if (window.lucide) lucide.createIcons();
+  },
+
+  onServiceCheckboxChange(serviceName) {
+    const cb = document.querySelector(`input[name="admin-service-checkbox"][value="${serviceName}"]`);
+    const card = document.getElementById(`srv-cb-card-${serviceName}`);
+    if (cb && card) {
+      if (cb.checked) {
+        card.className = 'admin-service-checkbox-card flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer select-none transition bg-brand-500/10 border-brand-500/40 text-brand-300 font-bold';
+      } else {
+        card.className = 'admin-service-checkbox-card flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer select-none transition bg-slate-900 border-slate-700/80 text-slate-300 hover:border-slate-600';
+      }
+    }
+    this.syncHiddenServicesInput();
+  },
+
+  selectAllServices(select) {
+    document.querySelectorAll('input[name="admin-service-checkbox"]').forEach(cb => {
+      cb.checked = Boolean(select);
+      const card = document.getElementById(`srv-cb-card-${cb.value}`);
+      if (card) {
+        if (select) {
+          card.className = 'admin-service-checkbox-card flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer select-none transition bg-brand-500/10 border-brand-500/40 text-brand-300 font-bold';
+        } else {
+          card.className = 'admin-service-checkbox-card flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer select-none transition bg-slate-900 border-slate-700/80 text-slate-300 hover:border-slate-600';
+        }
+      }
+    });
+    this.syncHiddenServicesInput();
+  },
+
+  addNewServiceFromInput() {
+    const input = document.getElementById('admin-new-service-input');
+    if (!input) return;
+    const val = input.value.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '');
+    if (!val) {
+      Swal.fire('Error', 'Please enter a valid service code (e.g. ZAPBBPS)', 'warning');
+      return;
+    }
+
+    const existing = document.querySelector(`input[name="admin-service-checkbox"][value="${val}"]`);
+    if (existing) {
+      existing.checked = true;
+      this.onServiceCheckboxChange(val);
+      input.value = '';
+      Swal.fire('Notice', `Service "${val}" already exists and has been checked!`, 'info');
+      return;
+    }
+
+    const checked = this.getSelectedServicesFromCheckboxes();
+    checked.push(val);
+    this.renderServicesCheckboxes(checked);
+    input.value = '';
+    Swal.fire('Added', `Service "${val}" added and checked! Click "Save System Rules" to apply.`, 'success');
+  },
+
+  getSelectedServicesFromCheckboxes() {
+    const cbs = document.querySelectorAll('input[name="admin-service-checkbox"]:checked');
+    return Array.from(cbs).map(cb => cb.value.trim()).filter(Boolean);
+  },
+
+  syncHiddenServicesInput() {
+    const selected = this.getSelectedServicesFromCheckboxes();
+    const hidden = document.getElementById('setting-services-list');
+    if (hidden) hidden.value = selected.join(', ');
+  },
+
+  async saveSystemSettings() {
+    const maxFollowup = Number(document.getElementById('setting-max-followup')?.value) || 5;
     const clientPerfPeriod = Number(document.getElementById('setting-client-perf-period')?.value) || 3;
-    const callingInactiveDays = Number(document.getElementById('setting-calling-inactive-days')?.value) || 3;
-    const callingTargetMode = document.getElementById('setting-calling-target-mode')?.value || 'inactivity';
-    const callingBaselineMonths = Number(document.getElementById('setting-calling-baseline-months')?.value) || 3;
-    const callingMinDailyTarget = Number(document.getElementById('setting-calling-min-target')?.value) || 0;
+    const callingTargetMode = this.targetMode || 'no';
+    const services = this.getSelectedServicesFromCheckboxes();
+
+    if (services.length === 0) {
+      Swal.fire('Warning', 'Please select at least one active fintech service.', 'warning');
+      return;
+    }
 
     const res = await Api.post('saveAdminConfig', {
       clientPerfPeriod: clientPerfPeriod,
       maxFollowupLimit: maxFollowup,
-      yearlyMinSalesCondition: minSales,
-      services: services,
-      callingInactiveDays: callingInactiveDays,
       callingTargetMode: callingTargetMode,
-      callingBaselineMonths: callingBaselineMonths,
-      callingMinDailyTarget: callingMinDailyTarget
+      services: services
     });
 
     if (res.success) {
-      Swal.fire('Success', 'Business rules and performance criteria updated!', 'success');
+      Swal.fire('Success', 'Business rules and fintech services updated successfully!', 'success');
       App.populateDynamicServicesNav(services);
       if (typeof Dashboard !== 'undefined') {
         Dashboard.evalPeriodDays = clientPerfPeriod;
@@ -521,6 +658,8 @@ const Admin = {
       if (typeof Calling !== 'undefined' && Calling.load) {
         Calling.load();
       }
+    } else {
+      Swal.fire('Error', res.message || 'Failed to save system rules.', 'error');
     }
   }
 };

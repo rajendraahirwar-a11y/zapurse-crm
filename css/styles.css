@@ -1302,5 +1302,84 @@ html.light .flex.items-center.gap-1.bg-slate-950 {
   border-color: #cbd5e1 !important;
 }
 
+/* =====================================================================
+   ADMIN PANEL ENHANCEMENTS: TARGET MODE & SERVICES CHECKBOXES
+   ===================================================================== */
+html.light .target-mode-card {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light .target-mode-card:hover {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light #target-mode-card-no.border-brand-500 {
+  background-color: #eff6ff !important;
+  border-color: #3b82f6 !important;
+}
+
+html.light #target-mode-card-yes.border-amber-500 {
+  background-color: #fffbeb !important;
+  border-color: #f59e0b !important;
+}
+
+html.light .admin-service-checkbox-card {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #1e293b !important;
+}
+
+html.light .admin-service-checkbox-card:hover {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light .admin-service-checkbox-card.bg-brand-500\/10 {
+  background-color: #ecfdf5 !important;
+  border-color: #10b981 !important;
+  color: #047857 !important;
+}
+
+html.light #admin-new-service-input {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html.light #admin-new-service-input::placeholder {
+  color: #94a3b8 !important;
+}
+
+html.light #target-mode-summary-box.bg-emerald-500\/10 {
+  background-color: #f0fdf4 !important;
+  border-color: #86efac !important;
+  color: #065f46 !important;
+}
+
+html.light #target-mode-summary-box.bg-emerald-500\/10 strong {
+  color: #047857 !important;
+}
+
+html.light #target-mode-summary-box.bg-emerald-500\/10 span {
+  color: #1e293b !important;
+}
+
+html.light #target-mode-summary-box.bg-amber-500\/10 {
+  background-color: #fffbeb !important;
+  border-color: #fde68a !important;
+  color: #92400e !important;
+}
+
+html.light #target-mode-summary-box.bg-amber-500\/10 strong {
+  color: #b45309 !important;
+}
+
+html.light #target-mode-summary-box.bg-amber-500\/10 span {
+  color: #1e293b !important;
+}
+
+
 
 

@@ -762,13 +762,10 @@ const Api = {
 
       case 'saveAdminConfig': {
         if (payload.maxFollowupLimit !== undefined) db.config.maxFollowupLimit = Number(payload.maxFollowupLimit);
-        if (payload.yearlyMinSalesCondition !== undefined) db.config.yearlyMinSalesCondition = Number(payload.yearlyMinSalesCondition);
+        if (payload.clientPerfPeriod !== undefined) db.config.clientPerfPeriod = Number(payload.clientPerfPeriod);
         if (payload.services !== undefined) db.config.services = payload.services;
         if (payload.dynamicQuestions !== undefined) db.config.dynamicQuestions = payload.dynamicQuestions;
-        if (payload.callingInactiveDays !== undefined) db.config.callingInactiveDays = Number(payload.callingInactiveDays);
         if (payload.callingTargetMode !== undefined) db.config.callingTargetMode = payload.callingTargetMode;
-        if (payload.callingBaselineMonths !== undefined) db.config.callingBaselineMonths = Number(payload.callingBaselineMonths);
-        if (payload.callingMinDailyTarget !== undefined) db.config.callingMinDailyTarget = Number(payload.callingMinDailyTarget);
         this._saveDemoDb(db);
         return { success: true, message: 'Settings saved locally!' };
       }
