@@ -2212,6 +2212,8 @@ function getClientsHandler(params) {
   const includeToday = params.includeToday === "true";
   const serviceFilter = params.service || "ALL";
   const searchQuery = params.search ? params.search.toLowerCase() : "";
+  const fromDate = params.fromDate ? normalizeDateString(params.fromDate) : "";
+  const toDate = params.toDate ? normalizeDateString(params.toDate) : "";
 
   // Cutoff calculation:
   // 1. Last 7 Days (for 7-day sales calculation)
@@ -2350,6 +2352,10 @@ function getClientsHandler(params) {
     };
 
     const effectiveLastDate = sm.lastDate || fastFormatDate(lastTxnDateRaw);
+    // Custom date range filter on last transaction date
+    if (fromDate && (!effectiveLastDate || effectiveLastDate < fromDate)) continue;
+    if (toDate && (!effectiveLastDate || effectiveLastDate > toDate)) continue;
+
     let inactiveDays = 999;
     if (effectiveLastDate) {
       const parts = effectiveLastDate.split("-");
@@ -2397,8 +2403,8 @@ function getClientsHandler(params) {
         " below target";
     }
 
-    // Filter: Include clients who need calling, or if user explicitly searched
-    if (!isCallingRequired && !searchQuery) {
+    // Filter: Include clients who need calling, or if user explicitly searched or filtered by custom date
+    if (!isCallingRequired && !searchQuery && !fromDate && !toDate) {
       continue;
     }
 

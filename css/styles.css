@@ -1164,3 +1164,28 @@ html.light #calling-queue-tbody td a:hover {
   color: #047857 !important;
 }
 
+html.light #calling-queue-tbody td.calling-txn-date {
+  color: #334155 !important;
+  font-weight: 600 !important;
+}
+
+html.light #calling-from-date,
+html.light #calling-to-date {
+  color: #0f172a !important;
+}
+
+html.light #view-calling .bg-slate-950 {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html.light #calling-filter-search {
+  color: #0f172a !important;
+}
+
+html.light #calling-filter-search::placeholder {
+  color: #94a3b8 !important;
+}
+
+

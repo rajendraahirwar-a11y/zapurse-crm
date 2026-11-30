@@ -1,5 +1,5 @@
 // Service Worker for Zapurse CRM PWA (Network-First Strategy for Instant Updates)
-const CACHE_NAME = 'zapurse-crm-v43';
+const CACHE_NAME = 'zapurse-crm-v44';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

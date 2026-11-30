@@ -84,7 +84,7 @@
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="css/styles.css?v=43">
+  <link rel="stylesheet" href="css/styles.css?v=44">
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased h-screen overflow-hidden flex flex-col selection:bg-brand-600 selection:text-white">
 
@@ -1112,12 +1112,12 @@
               </div>
             </div>
 
-            <!-- Filter by Service, Search Client / Mobile, Refresh Queue -->
-            <div class="pt-3 border-t border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <!-- Calling Filter & Action Toolbar (Service, Custom Date Range, Search & Refresh) -->
+            <div class="pt-3 border-t border-slate-800 flex flex-wrap items-end gap-3">
               <!-- Filter by Service -->
-              <div class="sm:w-64">
+              <div class="w-full sm:w-44">
                 <label class="block text-[11px] font-semibold text-slate-400 mb-1">Filter by Service</label>
-                <select id="calling-filter-service" onchange="Calling.load()" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 font-medium">
+                <select id="calling-filter-service" onchange="Calling.load()" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 font-medium h-[38px]">
                   <option value="ALL">All Services</option>
                   <option value="ZAPAEPS">ZAPAEPS</option>
                   <option value="ZAPUPI">ZAPUPI</option>
@@ -1130,19 +1130,46 @@
                 </select>
               </div>
 
+              <!-- Custom Date Range -->
+              <div class="flex items-center gap-2 flex-wrap">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1">From Date</label>
+                  <div class="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1.5 rounded-xl border border-slate-700 h-[38px]">
+                    <input type="date" id="calling-from-date" onkeydown="if(event.key==='Enter') Calling.applyCustomDateFilter()" class="bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none font-mono cursor-pointer">
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1">To Date</label>
+                  <div class="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1.5 rounded-xl border border-slate-700 h-[38px]">
+                    <input type="date" id="calling-to-date" onkeydown="if(event.key==='Enter') Calling.applyCustomDateFilter()" class="bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none font-mono cursor-pointer">
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1.5 self-end">
+                  <button type="button" onclick="Calling.applyCustomDateFilter()" class="px-3 py-2 bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1 cursor-pointer h-[38px]" title="Apply Date Filter">
+                    <i data-lucide="filter" class="w-3.5 h-3.5"></i>
+                    <span>Apply</span>
+                  </button>
+                  <button type="button" onclick="Calling.resetDateFilter()" class="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-slate-400 hover:text-white transition cursor-pointer h-[38px] w-[38px] flex items-center justify-center" title="Reset Date Filter">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+
               <!-- Search Client / Mobile -->
-              <div class="flex-1">
+              <div class="flex-1 min-w-[200px]">
                 <label class="block text-[11px] font-semibold text-slate-400 mb-1">Search Client / Mobile / Parent</label>
                 <div class="relative">
                   <input type="text" id="calling-filter-search" onkeyup="Calling.handleSearch()" placeholder="Search merchant name, mobile, kiosk code, city..."
-                    class="w-full pl-8 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-brand-500">
+                    class="w-full pl-8 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-brand-500 h-[38px]">
                   <i data-lucide="search" class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5 pointer-events-none"></i>
                 </div>
               </div>
 
               <!-- Refresh Queue Button -->
-              <div class="sm:self-end">
-                <button type="button" onclick="Calling.load()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-semibold text-slate-300 transition flex items-center justify-center gap-1.5 h-[36px]">
+              <div class="self-end">
+                <button type="button" onclick="Calling.load()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-semibold text-slate-300 transition flex items-center justify-center gap-1.5 h-[38px]">
                   <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                   <span>Refresh Queue</span>
                 </button>
@@ -1228,6 +1255,12 @@
                         <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 sort-icon ml-1 inline-block shrink-0"></i>
                       </div>
                     </th>
+                    <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('lastTxnDate')" title="Click to sort by Transaction Date">
+                      <div class="flex items-center gap-1">
+                        <span>Txn Date</span>
+                        <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 sort-icon ml-1 inline-block shrink-0"></i>
+                      </div>
+                    </th>
                     <th class="py-3 px-3.5 text-right cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('volume')" title="Click to sort by 7-Day Sales">
                       <div class="flex items-center justify-end gap-1">
                         <span>7-Day Sales (₹)</span>
@@ -1257,7 +1290,7 @@
                 </thead>
                 <tbody id="calling-queue-tbody" class="divide-y divide-slate-800/60 font-medium">
                   <tr>
-                    <td colspan="9" class="text-center py-8 text-slate-500">Loading target calling queue...</td>
+                    <td colspan="10" class="text-center py-8 text-slate-500">Loading target calling queue...</td>
                   </tr>
                 </tbody>
               </table>
@@ -2195,17 +2228,17 @@
   </div>
 
   <!-- =========================================================================
-       5. APPLICATION JAVASCRIPT MODULES (v43 Calling Sort & Style Polish)
+       5. APPLICATION JAVASCRIPT MODULES (v44 Calling Custom Date Range & Txn Date)
        ========================================================================= -->
-  <script src="js/config.js?v=43"></script>
-  <script src="js/api.js?v=43"></script>
-  <script src="js/auth.js?v=43"></script>
-  <script src="js/dashboard.js?v=43"></script>
-  <script src="js/services.js?v=43"></script>
-  <script src="js/calling.js?v=43"></script>
-  <script src="js/reports.js?v=43"></script>
-  <script src="js/admin.js?v=43"></script>
-  <script src="js/app.js?v=43"></script>
+  <script src="js/config.js?v=44"></script>
+  <script src="js/api.js?v=44"></script>
+  <script src="js/auth.js?v=44"></script>
+  <script src="js/dashboard.js?v=44"></script>
+  <script src="js/services.js?v=44"></script>
+  <script src="js/calling.js?v=44"></script>
+  <script src="js/reports.js?v=44"></script>
+  <script src="js/admin.js?v=44"></script>
+  <script src="js/app.js?v=44"></script>
 
   <!-- PWA Service Worker Registration (Runs over HTTP/HTTPS) -->
   <script>

@@ -22,13 +22,33 @@ const Calling = {
   recSeconds: 0,
   sortColumn: 'inactiveDays',
   sortDirection: 'desc',
+  customFromDate: '',
+  customToDate: '',
+
+  applyCustomDateFilter() {
+    const from = document.getElementById('calling-from-date')?.value || '';
+    const to = document.getElementById('calling-to-date')?.value || '';
+    this.customFromDate = from;
+    this.customToDate = to;
+    this.load();
+  },
+
+  resetDateFilter() {
+    const fromInput = document.getElementById('calling-from-date');
+    const toInput = document.getElementById('calling-to-date');
+    if (fromInput) fromInput.value = '';
+    if (toInput) toInput.value = '';
+    this.customFromDate = '';
+    this.customToDate = '';
+    this.load();
+  },
 
   sortTable(column) {
     if (this.sortColumn === column) {
       this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
     } else {
       this.sortColumn = column;
-      if (['volume', 'txnCount', 'inactiveDays', 'followupsCount'].includes(column)) {
+      if (['volume', 'txnCount', 'inactiveDays', 'followupsCount', 'lastTxnDate'].includes(column)) {
         this.sortDirection = 'desc';
       } else {
         this.sortDirection = 'asc';
@@ -50,17 +70,19 @@ const Calling = {
     const includeToday = 'false';
     const service = document.getElementById('calling-filter-service')?.value || 'ALL';
     const search = document.getElementById('calling-filter-search')?.value || '';
+    const fromDate = document.getElementById('calling-from-date')?.value || this.customFromDate || '';
+    const toDate = document.getElementById('calling-to-date')?.value || this.customToDate || '';
 
     const tbody = document.getElementById('calling-queue-tbody');
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-500"><i data-lucide="loader-2" class="w-5 h-5 animate-spin inline mr-2 text-brand-400"></i>Loading calling queue & metrics...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-slate-500"><i data-lucide="loader-2" class="w-5 h-5 animate-spin inline mr-2 text-brand-400"></i>Loading calling queue & metrics...</td></tr>`;
       if (window.lucide) lucide.createIcons();
     }
 
     try {
       const todayStr = new Date().toISOString().substring(0, 10);
       const [resClients, resLogs] = await Promise.all([
-        Api.get('getClients', { includeToday, service, search }),
+        Api.get('getClients', { includeToday, service, search, fromDate, toDate }),
         Api.get('getCallingLogs', { date: todayStr }).catch(() => ({ calls: [] }))
       ]);
 
@@ -72,7 +94,20 @@ const Calling = {
 
       this.cachedCallsLogs = resLogs.calls || [];
       const rawClients = resClients.clients || [];
-      this.currentClientList = rawClients.filter(c => !Config.isPaymentGatewayUser(c.clientName, c.mobile) && this.hasValidMobile(c.mobile));
+      let validClients = rawClients.filter(c => !Config.isPaymentGatewayUser(c.clientName, c.mobile) && this.hasValidMobile(c.mobile));
+
+      // Client-side date filter fallback
+      if (fromDate || toDate) {
+        validClients = validClients.filter(c => {
+          if (!c.lastTxnDate) return false;
+          const d = String(c.lastTxnDate).substring(0, 10);
+          if (fromDate && d < fromDate) return false;
+          if (toDate && d > toDate) return false;
+          return true;
+        });
+      }
+
+      this.currentClientList = validClients;
 
       // Calculate stats
       const totalQueue = this.currentClientList.length;
@@ -116,7 +151,7 @@ const Calling = {
     } catch (err) {
       console.error('Failed to load calling queue:', err);
       if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-rose-400 font-medium">Failed to load calling queue. Please retry.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-rose-400 font-medium">Failed to load calling queue. Please retry.</td></tr>`;
       }
     }
   },
@@ -205,14 +240,20 @@ const Calling = {
     if (this.currentTab === 'today') {
       if (heading) heading.innerHTML = `<i data-lucide="phone-forwarded" class="w-4 h-4 text-emerald-400"></i><span>Today's Target Calling Queue (Fresh)</span>`;
       const uncalled = this.currentClientList.filter(c => !c.isCalledToday && this.hasValidMobile(c.mobile));
-      if (summary) summary.textContent = `Showing ${uncalled.length} fresh merchants with valid contact numbers needing calls today.`;
+      const dateRangeNote = (this.customFromDate || this.customToDate)
+        ? ` [Filtered: ${Config.formatDisplayDate(this.customFromDate) || 'Start'} to ${Config.formatDisplayDate(this.customToDate) || 'Today'}]`
+        : '';
+      if (summary) summary.textContent = `Showing ${uncalled.length} fresh merchants with valid contact numbers needing calls today.${dateRangeNote}`;
       this.renderStandardTableHeaders();
       this.renderQueueRows(uncalled, 'today');
 
     } else if (this.currentTab === 'pending') {
       if (heading) heading.innerHTML = `<i data-lucide="clock-4" class="w-4 h-4 text-rose-400"></i><span>Pending & Rollover Calls Queue</span>`;
       const pending = this.getPendingClients();
-      if (summary) summary.textContent = `Showing ${pending.length} pending rollover calls from previous batches/follow-ups.`;
+      const dateRangeNote = (this.customFromDate || this.customToDate)
+        ? ` [Filtered: ${Config.formatDisplayDate(this.customFromDate) || 'Start'} to ${Config.formatDisplayDate(this.customToDate) || 'Today'}]`
+        : '';
+      if (summary) summary.textContent = `Showing ${pending.length} pending rollover calls from previous batches/follow-ups.${dateRangeNote}`;
       this.renderStandardTableHeaders();
       this.renderQueueRows(pending, 'pending');
 
@@ -264,6 +305,12 @@ const Calling = {
             ${getSortIcon('primaryService')}
           </div>
         </th>
+        <th class="py-3 px-3.5 cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('lastTxnDate')" title="Click to sort by Transaction Date">
+          <div class="flex items-center gap-1">
+            <span>Txn Date</span>
+            ${getSortIcon('lastTxnDate')}
+          </div>
+        </th>
         <th class="py-3 px-3.5 text-right cursor-pointer hover:text-white transition select-none group" onclick="Calling.sortTable('volume')" title="Click to sort by 7-Day Sales">
           <div class="flex items-center justify-end gap-1">
             <span>7-Day Sales (₹)</span>
@@ -302,7 +349,7 @@ const Calling = {
       const msg = mode === 'pending' 
         ? 'No pending calls currently! All previous calls completed.'
         : 'All merchants have been called today or meet sales targets!';
-      tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-500 font-medium">${msg}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-slate-500 font-medium">${msg}</td></tr>`;
       return;
     }
 
@@ -342,6 +389,11 @@ const Calling = {
         const aVal = getInactiveDays(a);
         const bVal = getInactiveDays(b);
         return isAsc ? aVal - bVal : bVal - aVal;
+      }
+      if (col === 'lastTxnDate') {
+        const aDate = a.lastTxnDate ? new Date(a.lastTxnDate).getTime() : 0;
+        const bDate = b.lastTxnDate ? new Date(b.lastTxnDate).getTime() : 0;
+        return isAsc ? aDate - bDate : bDate - aDate;
       }
       if (col === 'primaryService') {
         const aStr = String(a.primaryService || 'General').toLowerCase();
@@ -415,6 +467,9 @@ const Calling = {
           </td>
           <td class="py-3 px-3.5 whitespace-nowrap">
             ${Config.getServiceBadgeHtml(c.primaryService || 'General')}
+          </td>
+          <td class="py-3 px-3.5 whitespace-nowrap font-mono text-xs text-slate-700 dark:text-slate-300 calling-txn-date">
+            ${c.lastTxnDate ? Config.formatDisplayDate(c.lastTxnDate) : '<span class="text-slate-400 dark:text-slate-500 italic">No Txns</span>'}
           </td>
           <td class="py-3 px-3.5 text-right font-mono font-bold whitespace-nowrap">
             ${vol7 === 0 
