@@ -23,8 +23,11 @@ body {
   max-height: 100vh;
   max-height: 100dvh;
   overflow: hidden;
-  display: flex;
   flex-direction: column;
+}
+
+#app-container:not(.hidden) {
+  display: flex;
 }
 
 #app-sidebar {

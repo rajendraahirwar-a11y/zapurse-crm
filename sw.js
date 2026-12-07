@@ -1,5 +1,5 @@
 // Service Worker for Zapurse CRM PWA (Network-First Strategy for Instant Updates)
-const CACHE_NAME = 'zapurse-crm-v47';
+const CACHE_NAME = 'zapurse-crm-v48';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -42,9 +42,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Never cache external Google Apps Script API calls
-  if (event.request.url.includes('script.google.com')) {
-    return fetch(event.request);
+  // Never intercept non-GET or external Google Apps Script API calls
+  if (event.request.method !== 'GET' || event.request.url.includes('script.google.com')) {
+    return;
   }
 
   // Network-First strategy: fetch live file, update cache, fallback to cache if offline
@@ -61,7 +61,7 @@ self.addEventListener('fetch', (event) => {
       })
       .catch(() => {
         // If offline, serve from cache
-        return caches.match(event.request);
+        return caches.match(event.request).then((cached) => cached || Response.error());
       })
   );
 });
