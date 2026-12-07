@@ -19,7 +19,9 @@ body {
 
 #app-container {
   height: 100vh;
+  height: 100dvh;
   max-height: 100vh;
+  max-height: 100dvh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -52,9 +54,20 @@ body {
 main {
   flex: 1 1 0% !important;
   overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  min-width: 0 !important;
   min-height: 0 !important;
   height: 100% !important;
   max-height: 100% !important;
+}
+
+.grid > * {
+  min-width: 0;
+}
+
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Custom Scrollbars */
@@ -1378,6 +1391,31 @@ html.light #target-mode-summary-box.bg-amber-500\/10 strong {
 
 html.light #target-mode-summary-box.bg-amber-500\/10 span {
   color: #1e293b !important;
+}
+
+/* =====================================================================
+   MOBILE RESPONSIVE ENHANCEMENTS & SAFE-AREA POLISH
+   ===================================================================== */
+#mobile-bottom-bar {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 640px) {
+  input[type="date"],
+  input[type="time"] {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .swal2-popup {
+    max-width: 94vw !important;
+    padding: 1rem !important;
+  }
+
+  #view-dashboard h3.text-2xl,
+  #view-services h2 {
+    word-break: break-word;
+  }
 }
 
 

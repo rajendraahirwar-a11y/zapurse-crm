@@ -42,9 +42,14 @@ const Services = {
     const targetClean = this.cleanSvc(serviceName);
     App.switchView('services');
 
-    // Update bottom nav active state if on mobile
-    if (window.App && typeof App.updateMobileBottomNav === 'function') {
-      App.updateMobileBottomNav('services');
+    // Update bottom nav active state & close mobile drawer if on mobile
+    if (window.App) {
+      if (typeof App.updateMobileBottomNav === 'function') {
+        App.updateMobileBottomNav('services');
+      }
+      if (typeof App.closeMobileSidebar === 'function') {
+        App.closeMobileSidebar();
+      }
     }
 
     // Update screen title badge & headers
