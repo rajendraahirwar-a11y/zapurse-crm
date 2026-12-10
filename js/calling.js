@@ -651,44 +651,142 @@ const Calling = {
     if (window.lucide) lucide.createIcons();
   },
 
+  leaderboardPeriod: 'today', // 'today' | 'week' | 'month' | 'all' | 'custom'
+  leaderboardFromDate: '',
+  leaderboardToDate: '',
+  leaderboardCallsCache: null,
+
+  async setLeaderboardPeriod(period) {
+    this.leaderboardPeriod = period;
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const toIso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const todayIso = toIso(now);
+
+    if (period === 'today') {
+      this.leaderboardFromDate = todayIso;
+      this.leaderboardToDate = todayIso;
+    } else if (period === 'week') {
+      const d = new Date(now); d.setDate(now.getDate() - 6);
+      this.leaderboardFromDate = toIso(d);
+      this.leaderboardToDate = todayIso;
+    } else if (period === 'month') {
+      const d = new Date(now); d.setDate(now.getDate() - 29);
+      this.leaderboardFromDate = toIso(d);
+      this.leaderboardToDate = todayIso;
+    } else if (period === 'all') {
+      this.leaderboardFromDate = '';
+      this.leaderboardToDate = '';
+    }
+    await this.fetchAndRenderLeaderboard();
+  },
+
+  async applyLeaderboardCustomDate() {
+    const f = document.getElementById('lb-from-date')?.value || '';
+    const t = document.getElementById('lb-to-date')?.value || '';
+    this.leaderboardPeriod = 'custom';
+    this.leaderboardFromDate = f;
+    this.leaderboardToDate = t;
+    await this.fetchAndRenderLeaderboard();
+  },
+
+  async fetchAndRenderLeaderboard() {
+    const container = document.getElementById('calling-leaderboard-container');
+    if (container) {
+      container.innerHTML = `<div class="text-center py-10 text-slate-400 text-xs"><i data-lucide="loader-2" class="w-5 h-5 animate-spin inline mr-2 text-brand-400"></i>Loading telecaller stats...</div>`;
+      if (window.lucide) lucide.createIcons();
+    }
+    try {
+      const params = this.leaderboardPeriod === 'today'
+        ? { date: new Date().toISOString().substring(0, 10) }
+        : { all: 'true', fromDate: this.leaderboardFromDate, toDate: this.leaderboardToDate };
+      const res = await Api.get('getCallingLogs', params);
+      this.leaderboardCallsCache = res.calls || [];
+    } catch (e) {
+      this.leaderboardCallsCache = this.cachedCallsLogs || [];
+    }
+    this.renderLeaderboard();
+  },
+
   renderLeaderboard() {
     const container = document.getElementById('calling-leaderboard-container');
     if (!container) return;
 
-    // Group logs by caller user
-    const stats = {};
-    (this.cachedCallsLogs || []).forEach(l => {
-      const u = l.callerUser || 'Staff';
-      if (!stats[u]) {
-        stats[u] = { user: u, total: 0, connected: 0, callbacks: 0, switched: 0 };
-      }
-      stats[u].total++;
-      const outcome = String(l.callOutcome || '').toLowerCase();
-      if (outcome.includes('connect')) stats[u].connected++;
-      if (outcome.includes('back')) stats[u].callbacks++;
-      if (outcome.includes('switch') || outcome.includes('competitor')) stats[u].switched++;
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    if (!this.leaderboardFromDate && this.leaderboardPeriod === 'today') {
+      this.leaderboardFromDate = todayIso;
+      this.leaderboardToDate = todayIso;
+    }
+
+    const sourceLogs = (this.leaderboardCallsCache !== null ? this.leaderboardCallsCache : (this.cachedCallsLogs || [])).map(l => {
+      const dateStr = l.date || String(l.timestamp || '').substring(0, 10);
+      return {
+        ...l,
+        date: dateStr,
+        callerUser: l.callerUser || 'Staff',
+        direction: l.direction || 'Outgoing',
+        tsMs: l.timestamp ? new Date(l.timestamp).getTime() : (dateStr ? new Date(dateStr + 'T10:00:00').getTime() : 0)
+      };
+    }).filter(l => {
+      if (this.leaderboardFromDate && (!l.date || l.date < this.leaderboardFromDate)) return false;
+      if (this.leaderboardToDate && (!l.date || l.date > this.leaderboardToDate)) return false;
+      return true;
     });
 
-    const userList = Object.values(stats).sort((a, b) => b.total - a.total);
+    const dailyTarget = (window.Reports && Reports.dailyCallTarget)
+      ? Reports.dailyCallTarget
+      : (Number(localStorage.getItem('zapurse_daily_call_target')) || 30);
+
+    let periodDays = 1;
+    if (this.leaderboardFromDate && this.leaderboardToDate) {
+      const d1 = new Date(this.leaderboardFromDate);
+      const d2 = new Date(this.leaderboardToDate);
+      if (!isNaN(d1) && !isNaN(d2)) periodDays = Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+    } else if (sourceLogs.length > 0) {
+      periodDays = Math.max(1, new Set(sourceLogs.map(x => x.date).filter(Boolean)).size);
+    }
+
+    const metrics = (window.Reports && typeof Reports.computeTelecallerMetrics === 'function')
+      ? Reports.computeTelecallerMetrics(sourceLogs, dailyTarget, periodDays)
+      : { callers: [], overallAvgGapSec: 0, overallAvgRespSec: 0 };
+
+    const userList = metrics.callers;
+    const fmtDur = (s) => (window.Reports && Reports.formatDuration) ? Reports.formatDuration(s) : (s ? `${Math.round(s / 60)}m` : '--');
+    const pillCls = (p) => this.leaderboardPeriod === p
+      ? 'px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-600 text-white cursor-pointer'
+      : 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:text-white cursor-pointer';
 
     container.innerHTML = `
-      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-800">
         <div>
           <h3 class="text-sm font-bold text-white flex items-center gap-2">
             <i data-lucide="trophy" class="w-4 h-4 text-amber-400"></i>
-            <span>Daily Telecaller Productivity & Retention Scorecard</span>
+            <span>Telecaller Productivity, Call Gap & Response Scorecard</span>
           </h3>
-          <p class="text-xs text-slate-400">Real-time caller output, connected rates, and churn reason distribution.</p>
+          <p class="text-xs text-slate-400">Day / Week / Month / Custom tracking • Daily Target (${dailyTarget}/day) • Runo API Ready (In/Out).</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="Calling.setLeaderboardPeriod('today')" class="${pillCls('today')}">Today</button>
+          <button type="button" onclick="Calling.setLeaderboardPeriod('week')" class="${pillCls('week')}">Week (7d)</button>
+          <button type="button" onclick="Calling.setLeaderboardPeriod('month')" class="${pillCls('month')}">Month (30d)</button>
+          <button type="button" onclick="Calling.setLeaderboardPeriod('all')" class="${pillCls('all')}">All</button>
+          <input type="date" id="lb-from-date" value="${this.leaderboardFromDate || ''}" class="px-2 py-1 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-slate-200 font-mono">
+          <input type="date" id="lb-to-date" value="${this.leaderboardToDate || ''}" class="px-2 py-1 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-slate-200 font-mono">
+          <button type="button" onclick="Calling.applyLeaderboardCustomDate()" class="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-xs font-bold cursor-pointer">Apply</button>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
         ${userList.length === 0 ? `
-          <div class="col-span-3 text-center py-10 text-slate-500">
-            No calls logged today yet. Caller stats update live as staff dials and logs calls.
+          <div class="col-span-full text-center py-10 text-slate-500 text-xs">
+            No calls logged in this period. Caller stats update live as staff dials and logs calls.
           </div>
         ` : userList.map((u, idx) => {
-          const rate = u.total > 0 ? Math.round((u.connected / u.total) * 100) : 0;
+          const rate = u.totalCalls > 0 ? Math.round((u.connected / u.totalCalls) * 100) : 0;
+          const barColor = u.targetPct >= 100 ? 'bg-emerald-500' : (u.targetPct >= 60 ? 'bg-brand-500' : 'bg-amber-500');
           return `
             <div class="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
               <div class="flex items-center justify-between">
@@ -698,7 +796,7 @@ const Calling = {
                   </div>
                   <div>
                     <h4 class="font-bold text-white text-sm capitalize">${u.user}</h4>
-                    <span class="text-[10px] text-slate-400">Retention Agent</span>
+                    <span class="text-[10px] text-slate-400">Out: ${u.outgoing} • In: ${u.incoming}</span>
                   </div>
                 </div>
                 <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
@@ -706,18 +804,32 @@ const Calling = {
                 </span>
               </div>
 
-              <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/80 text-center">
-                <div class="p-2 bg-slate-900 rounded-lg">
-                  <span class="text-[10px] text-slate-400 block">Total Calls</span>
-                  <span class="text-base font-extrabold text-white">${u.total}</span>
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="text-slate-400">Target (${dailyTarget}/day)</span>
+                  <span class="font-mono font-bold text-white">${u.totalCalls} / ${u.target} (${u.targetPct}%)</span>
                 </div>
-                <div class="p-2 bg-slate-900 rounded-lg">
-                  <span class="text-[10px] text-emerald-400 block">Connected</span>
-                  <span class="text-base font-extrabold text-emerald-400">${u.connected}</span>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full ${barColor} rounded-full" style="width: ${u.targetPct}%"></div>
                 </div>
-                <div class="p-2 bg-slate-900 rounded-lg">
-                  <span class="text-[10px] text-amber-400 block">Call Backs</span>
-                  <span class="text-base font-extrabold text-amber-400">${u.callbacks}</span>
+              </div>
+
+              <div class="grid grid-cols-4 gap-1.5 pt-2 border-t border-slate-800/80 text-center">
+                <div class="p-1.5 bg-slate-900 rounded-lg">
+                  <span class="text-[10px] text-slate-400 block">Calls</span>
+                  <span class="text-sm font-extrabold text-white">${u.totalCalls}</span>
+                </div>
+                <div class="p-1.5 bg-slate-900 rounded-lg">
+                  <span class="text-[10px] text-emerald-400 block">Conn.</span>
+                  <span class="text-sm font-extrabold text-emerald-400">${u.connected}</span>
+                </div>
+                <div class="p-1.5 bg-slate-900 rounded-lg">
+                  <span class="text-[10px] text-amber-400 block">Avg Gap</span>
+                  <span class="text-xs font-extrabold text-amber-400 font-mono">${fmtDur(u.avgGapSec)}</span>
+                </div>
+                <div class="p-1.5 bg-slate-900 rounded-lg">
+                  <span class="text-[10px] text-purple-400 block">Resp.</span>
+                  <span class="text-xs font-extrabold text-purple-400 font-mono">${fmtDur(u.avgRespSec)}</span>
                 </div>
               </div>
             </div>

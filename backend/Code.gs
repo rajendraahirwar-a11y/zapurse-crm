@@ -2530,16 +2530,28 @@ function getCallingLogsHandler(params) {
   if (!callsSheet) return { calls: [] };
 
   const data = callsSheet.getDataRange().getValues();
-  const targetDate = params.date || fastFormatDate(new Date());
+  const fromDate = params.fromDate ? normalizeDateString(params.fromDate) : "";
+  const toDate = params.toDate ? normalizeDateString(params.toDate) : "";
+  const targetDate = params.date ? normalizeDateString(params.date) : fastFormatDate(new Date());
   const logs = [];
 
   for (let i = 1; i < data.length; i++) {
     const row = data[i];
     const ts = row[1];
     const dateStr =
-      ts instanceof Date ? fastFormatDate(ts) : String(ts).substring(0, 10);
+      ts instanceof Date ? fastFormatDate(ts) : normalizeDateString(String(ts).substring(0, 10));
 
-    if (!params.all && dateStr !== targetDate) continue;
+    if (!params.all) {
+      if (fromDate || toDate) {
+        if (fromDate && (!dateStr || dateStr < fromDate)) continue;
+        if (toDate && (!dateStr || dateStr > toDate)) continue;
+      } else if (dateStr !== targetDate) {
+        continue;
+      }
+    }
+
+    const dirRaw = String(row[11] || "").trim().toLowerCase();
+    const direction = dirRaw === "incoming" || dirRaw === "inbound" ? "Incoming" : "Outgoing";
 
     logs.push({
       callId: String(row[0] || ""),
@@ -2553,6 +2565,8 @@ function getCallingLogsHandler(params) {
       recordingUrl: String(row[7] || ""),
       nextFollowup: String(row[8] || ""),
       notes: String(row[10] || ""),
+      direction: direction,
+      durationSec: Number(row[12]) || 0,
     });
   }
 
@@ -2691,6 +2705,7 @@ function getAdminConfigHandler() {
   const targetModeRaw = String(config["Calling_Target_Mode"] || "no").toLowerCase();
   config.callingTargetMode = (targetModeRaw === "yes" || targetModeRaw === "target_based") ? "yes" : "no";
   config.maxFollowupLimit = Number(config["Max_Followup_Limit"]) || 5;
+  config.dailyCallTarget = Number(config["Daily_Call_Target"]) || 30;
   config.services = config["Services_List"] || CONFIG.SERVICE_TYPES;
 
   let users = [];
@@ -2734,6 +2749,8 @@ function saveAdminConfigHandler(payload) {
     settings["Calling_Min_Daily_Target"] = settings.callingMinDailyTarget;
   if (settings.maxFollowupLimit !== undefined)
     settings["Max_Followup_Limit"] = settings.maxFollowupLimit;
+  if (settings.dailyCallTarget !== undefined)
+    settings["Daily_Call_Target"] = settings.dailyCallTarget;
   if (settings.yearlyMinSalesCondition !== undefined)
     settings["Yearly_Min_Sales_Condition"] = settings.yearlyMinSalesCondition;
   if (settings.services !== undefined)
@@ -2853,12 +2870,45 @@ function getReportsHandler(params) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const callsSheet = ss.getSheetByName(TABS.CALLS);
   const clientsSheet = ss.getSheetByName(TABS.CLIENTS);
+  const configSheet = ss.getSheetByName(TABS.CONFIG);
+
+  let dailyCallTarget = 30;
+  if (configSheet) {
+    const cfgData = configSheet.getDataRange().getValues();
+    for (let i = 1; i < cfgData.length; i++) {
+      if (cfgData[i][0] === "Daily_Call_Target") {
+        dailyCallTarget = Number(cfgData[i][1]) || 30;
+        break;
+      }
+    }
+  }
+  if (params && params.dailyTarget) {
+    dailyCallTarget = Number(params.dailyTarget) || dailyCallTarget;
+  }
+
+  const fromDate = params && params.fromDate ? normalizeDateString(params.fromDate) : "";
+  const toDate = params && params.toDate ? normalizeDateString(params.toDate) : "";
 
   let callerStats = {};
+  let callLogs = [];
   if (callsSheet) {
     const calls = callsSheet.getDataRange().getValues();
     for (let i = 1; i < calls.length; i++) {
-      const user = calls[i][4] || "pooja";
+      const row = calls[i];
+      const ts = row[1];
+      const dateStr =
+        ts instanceof Date ? fastFormatDate(ts) : normalizeDateString(String(ts).substring(0, 10));
+
+      if (fromDate && (!dateStr || dateStr < fromDate)) continue;
+      if (toDate && (!dateStr || dateStr > toDate)) continue;
+
+      const user = String(row[4] || "pooja");
+      const outcomeStr = String(row[5] || "");
+      const outcome = outcomeStr.toLowerCase();
+      const dirRaw = String(row[11] || "").trim().toLowerCase();
+      const direction = dirRaw === "incoming" || dirRaw === "inbound" ? "Incoming" : "Outgoing";
+      const durationSec = Number(row[12]) || 0;
+
       if (!callerStats[user]) {
         callerStats[user] = {
           user: user,
@@ -2867,14 +2917,32 @@ function getReportsHandler(params) {
           busy: 0,
           rnr: 0,
           notInterested: 0,
+          incoming: 0,
+          outgoing: 0,
         };
       }
       callerStats[user].totalCalls++;
-      const outcome = String(calls[i][5]).toLowerCase();
+      if (direction === "Incoming") callerStats[user].incoming++;
+      else callerStats[user].outgoing++;
+
       if (outcome.includes("connect")) callerStats[user].connected++;
       else if (outcome.includes("busy")) callerStats[user].busy++;
       else if (outcome.includes("not")) callerStats[user].notInterested++;
       else callerStats[user].rnr++;
+
+      callLogs.push({
+        callId: String(row[0] || ""),
+        timestamp: ts instanceof Date ? ts.toISOString() : String(ts || ""),
+        date: dateStr,
+        clientId: String(row[2] || ""),
+        clientName: String(row[3] || ""),
+        callerUser: user,
+        callOutcome: outcomeStr,
+        nextFollowup: String(row[8] || ""),
+        notes: String(row[10] || ""),
+        direction: direction,
+        durationSec: durationSec,
+      });
     }
   }
 
@@ -2898,7 +2966,12 @@ function getReportsHandler(params) {
     }
   }
 
-  return { callers: Object.values(callerStats), matrix: clientMatrix };
+  return {
+    callers: Object.values(callerStats),
+    calls: callLogs,
+    dailyCallTarget: dailyCallTarget,
+    matrix: clientMatrix,
+  };
 }
 
 /**

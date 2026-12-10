@@ -84,7 +84,7 @@
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="css/styles.css?v=48">
+  <link rel="stylesheet" href="css/styles.css?v=49">
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased h-screen h-[100dvh] overflow-hidden flex flex-col selection:bg-brand-600 selection:text-white">
 
@@ -1325,15 +1325,174 @@
             </div>
           </div>
 
-          <!-- Caller Productivity Cards -->
-          <div class="p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-4">
-            <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <i data-lucide="user-check" class="w-4 h-4 text-emerald-400"></i>
-              <span>Caller Productivity & Response Rates</span>
-            </h3>
-            
-            <div id="caller-productivity-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- Telecaller Productivity & Runo-Ready Analytics Section -->
+          <div class="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-5">
+            <!-- Header & Daily Target / Runo Badge -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="user-check" class="w-4 h-4 text-emerald-400"></i>
+                    <span>Telecaller Productivity, Call Gaps & Response Analytics</span>
+                  </h3>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-400 border border-sky-500/30 flex items-center gap-1" title="Supports Incoming & Outgoing sync when Runo API is connected">
+                    <i data-lucide="phone-forwarded" class="w-3 h-3"></i>
+                    <span>Runo API Ready (In/Out)</span>
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5">Day-wise, Week-wise, Month-wise & Custom date tracking with call intervals, response times & daily target.</p>
+              </div>
+
+              <!-- Daily Target Control -->
+              <div class="flex items-center gap-2 self-start lg:self-auto bg-slate-950/70 px-3 py-1.5 rounded-xl border border-slate-800">
+                <label for="reports-daily-target-input" class="text-[11px] font-semibold text-slate-400 whitespace-nowrap">Per Day Target:</label>
+                <input type="number" id="reports-daily-target-input" value="30" min="1" max="500"
+                  class="w-16 px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-white text-center font-mono focus:outline-none focus:ring-1 focus:ring-brand-500">
+                <button type="button" onclick="Reports.updateDailyTarget()" class="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-[11px] font-bold transition cursor-pointer">
+                  Set
+                </button>
+              </div>
+            </div>
+
+            <!-- Filter Toolbar: Period Pills + Custom Date Range + Telecaller Selector -->
+            <div class="table-filter-toolbar p-3 bg-slate-950/70 border border-slate-800 rounded-xl flex flex-wrap items-center justify-between gap-2.5">
+              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <button type="button" onclick="Reports.setPeriod('today')" id="rep-pill-today"
+                  class="rep-pill-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:text-white transition cursor-pointer">
+                  Today
+                </button>
+                <button type="button" onclick="Reports.setPeriod('week')" id="rep-pill-week"
+                  class="rep-pill-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:text-white transition cursor-pointer">
+                  Week (7d)
+                </button>
+                <button type="button" onclick="Reports.setPeriod('month')" id="rep-pill-month"
+                  class="rep-pill-btn active px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-600 text-white shadow-sm transition cursor-pointer">
+                  Month (30d)
+                </button>
+                <button type="button" onclick="Reports.setPeriod('all')" id="rep-pill-all"
+                  class="rep-pill-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:text-white transition cursor-pointer">
+                  All
+                </button>
+              </div>
+
+              <!-- Custom Date Range & Caller Select -->
+              <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                <div class="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-700/80 flex-1 sm:flex-initial min-w-[130px]">
+                  <span class="text-slate-400 text-[11px] font-medium">From:</span>
+                  <input type="date" id="reports-from-date" class="w-full bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none font-mono cursor-pointer">
+                </div>
+                <div class="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-700/80 flex-1 sm:flex-initial min-w-[130px]">
+                  <span class="text-slate-400 text-[11px] font-medium">To:</span>
+                  <input type="date" id="reports-to-date" class="w-full bg-transparent border-0 text-slate-200 text-xs focus:ring-0 p-0 outline-none font-mono cursor-pointer">
+                </div>
+                <button type="button" onclick="Reports.applyCustomDateFilter()" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1 cursor-pointer">
+                  <i data-lucide="filter" class="w-3 h-3"></i>
+                  <span>Apply</span>
+                </button>
+                <select id="reports-caller-filter" onchange="Reports.renderAnalytics()" class="px-3 py-1.5 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-slate-200 font-semibold outline-none cursor-pointer">
+                  <option value="ALL">All Telecallers</option>
+                </select>
+                <button type="button" onclick="Reports.exportTelecallerCSV()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white rounded-xl text-xs font-semibold transition flex items-center gap-1 cursor-pointer" title="Export Telecaller Report CSV">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                  <span>CSV</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 4 Summary KPI Mini Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="p-3.5 bg-slate-950/70 border border-slate-800 rounded-xl">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-slate-400">Total Calls / Target</span>
+                  <i data-lucide="phone-call" class="w-4 h-4 text-brand-400"></i>
+                </div>
+                <div class="mt-1.5 flex items-baseline gap-2">
+                  <span id="rep-kpi-total" class="text-xl font-extrabold text-white font-mono">0</span>
+                  <span id="rep-kpi-target-sub" class="text-[11px] text-slate-400 font-mono">/ 0 Target</span>
+                </div>
+                <div class="mt-1 text-[10px] text-sky-400 font-semibold" id="rep-kpi-inout-sub">0 Outgoing • 0 Incoming</div>
+              </div>
+
+              <div class="p-3.5 bg-slate-950/70 border border-slate-800 rounded-xl">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-slate-400">Connected Rate</span>
+                  <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+                </div>
+                <div class="mt-1.5 flex items-baseline gap-2">
+                  <span id="rep-kpi-connect-rate" class="text-xl font-extrabold text-emerald-400 font-mono">0%</span>
+                  <span id="rep-kpi-connected-count" class="text-[11px] text-slate-400">0 connected</span>
+                </div>
+                <div class="mt-1 text-[10px] text-amber-400 font-semibold" id="rep-kpi-rnr-sub">0 RNR / Busy</div>
+              </div>
+
+              <div class="p-3.5 bg-slate-950/70 border border-slate-800 rounded-xl">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-slate-400">Avg Gap Between Calls</span>
+                  <i data-lucide="timer" class="w-4 h-4 text-amber-400"></i>
+                </div>
+                <div class="mt-1.5 flex items-baseline gap-2">
+                  <span id="rep-kpi-avg-gap" class="text-xl font-extrabold text-amber-400 font-mono">--</span>
+                </div>
+                <div class="mt-1 text-[10px] text-slate-400">Avg interval per call</div>
+              </div>
+
+              <div class="p-3.5 bg-slate-950/70 border border-slate-800 rounded-xl">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-slate-400">Avg Next Response Time</span>
+                  <i data-lucide="clock" class="w-4 h-4 text-purple-400"></i>
+                </div>
+                <div class="mt-1.5 flex items-baseline gap-2">
+                  <span id="rep-kpi-avg-response" class="text-xl font-extrabold text-purple-400 font-mono">--</span>
+                </div>
+                <div class="mt-1 text-[10px] text-slate-400">Follow-up / next response speed</div>
+              </div>
+            </div>
+
+            <!-- Per-Telecaller Scorecard Cards -->
+            <div id="caller-productivity-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <!-- Rendered dynamically -->
+            </div>
+
+            <!-- Day-wise / Week-wise / Month-wise Breakdown Table -->
+            <div class="pt-2 space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h4 class="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
+                  <i data-lucide="calendar-days" class="w-4 h-4 text-brand-400"></i>
+                  <span>Period Breakdown (Day / Week / Month)</span>
+                </h4>
+                <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 self-start sm:self-auto">
+                  <button type="button" id="rep-grp-day" onclick="Reports.setGrouping('day')" class="px-2.5 py-1 text-xs rounded-lg bg-brand-600 text-white font-semibold transition cursor-pointer">
+                    Day-wise
+                  </button>
+                  <button type="button" id="rep-grp-week" onclick="Reports.setGrouping('week')" class="px-2.5 py-1 text-xs rounded-lg text-slate-400 hover:text-white font-medium transition cursor-pointer">
+                    Week-wise
+                  </button>
+                  <button type="button" id="rep-grp-month" onclick="Reports.setGrouping('month')" class="px-2.5 py-1 text-xs rounded-lg text-slate-400 hover:text-white font-medium transition cursor-pointer">
+                    Month-wise
+                  </button>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto border border-slate-800 rounded-xl">
+                <table class="w-full text-left text-xs text-slate-300">
+                  <thead class="bg-slate-950/80 text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-800">
+                    <tr>
+                      <th class="py-2.5 px-3">Period</th>
+                      <th class="py-2.5 px-3">Telecaller</th>
+                      <th class="py-2.5 px-3 text-right">Target</th>
+                      <th class="py-2.5 px-3 text-right">Total Calls</th>
+                      <th class="py-2.5 px-3 text-right">Connected</th>
+                      <th class="py-2.5 px-3 text-right">Outgoing</th>
+                      <th class="py-2.5 px-3 text-right">Incoming</th>
+                      <th class="py-2.5 px-3 text-right">Avg Call Gap</th>
+                      <th class="py-2.5 px-3 text-right">Next Response</th>
+                    </tr>
+                  </thead>
+                  <tbody id="reports-breakdown-tbody" class="divide-y divide-slate-800/60 font-medium">
+                    <tr><td colspan="9" class="text-center py-6 text-slate-500">Loading telecaller breakdown...</td></tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
 
@@ -2266,17 +2425,17 @@
   </div>
 
   <!-- =========================================================================
-       5. APPLICATION JAVASCRIPT MODULES (v47 Mobile Responsiveness & Layout Fixes)
+       5. APPLICATION JAVASCRIPT MODULES (v49 Telecaller Analytics & Runo-Ready)
        ========================================================================= -->
-  <script src="js/config.js?v=48"></script>
-  <script src="js/api.js?v=48"></script>
-  <script src="js/auth.js?v=48"></script>
-  <script src="js/dashboard.js?v=48"></script>
-  <script src="js/services.js?v=48"></script>
-  <script src="js/calling.js?v=48"></script>
-  <script src="js/reports.js?v=48"></script>
-  <script src="js/admin.js?v=48"></script>
-  <script src="js/app.js?v=48"></script>
+  <script src="js/config.js?v=49"></script>
+  <script src="js/api.js?v=49"></script>
+  <script src="js/auth.js?v=49"></script>
+  <script src="js/dashboard.js?v=49"></script>
+  <script src="js/services.js?v=49"></script>
+  <script src="js/calling.js?v=49"></script>
+  <script src="js/reports.js?v=49"></script>
+  <script src="js/admin.js?v=49"></script>
+  <script src="js/app.js?v=49"></script>
 
   <!-- PWA Service Worker Registration (Runs over HTTP/HTTPS) -->
   <script>

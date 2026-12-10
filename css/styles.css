@@ -1421,6 +1421,38 @@ html.light #target-mode-summary-box.bg-amber-500\/10 span {
   }
 }
 
+/* =====================================================================
+   TELECALLER ANALYTICS LIGHT MODE CONTRAST
+   ===================================================================== */
+html.light #reports-daily-target-input,
+html.light #reports-from-date,
+html.light #reports-to-date,
+html.light #reports-caller-filter,
+html.light #lb-from-date,
+html.light #lb-to-date {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light .rep-pill-btn:not(.active) {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light .rep-pill-btn.active {
+  background-color: #0284c7 !important;
+  color: #ffffff !important;
+  border-color: #0284c7 !important;
+}
+
+html.light #rep-grp-day:not(.bg-brand-600),
+html.light #rep-grp-week:not(.bg-brand-600),
+html.light #rep-grp-month:not(.bg-brand-600) {
+  color: #64748b !important;
+}
+
 
 
 

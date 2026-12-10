@@ -241,23 +241,85 @@ const Api = {
       calls: [
         {
           callId: 'CAL1001',
-          timestamp: new Date().toISOString(),
+          timestamp: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
           clientId: 'CL1001',
           clientName: 'Jai Mahaveer Telecom',
           callerUser: 'pooja',
           callOutcome: 'Connected',
-          qaResponses: {
-            q1: 'Connected with Owner',
-            q2: 'Server/Technical Issues',
-            q3: 'Testing Spice Money',
-            q4: '4 - Satisfied',
-            q5: 'Will start today',
-            q6: 'Portal login reset explained, committed 5 AEPS txns today.'
-          },
+          direction: 'Outgoing',
+          durationSec: 185,
+          qaResponses: { q1: 'Connected with Owner', q4: '4 - Satisfied', q5: 'Will start today' },
           recordingUrl: 'https://drive.google.com',
           nextFollowup: new Date(Date.now() + 86400000).toISOString(),
           calendarEventId: 'evt_demo_101',
           notes: 'Positive response, followup set for tomorrow.'
+        },
+        {
+          callId: 'CAL1002',
+          timestamp: new Date(Date.now() - 1000 * 60 * 32).toISOString(),
+          clientId: 'CL1002',
+          clientName: 'Krishna Digital Point',
+          callerUser: 'pooja',
+          callOutcome: 'Busy / Call Later',
+          direction: 'Outgoing',
+          durationSec: 25,
+          nextFollowup: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
+          notes: 'Requested callback in 15 mins.'
+        },
+        {
+          callId: 'CAL1003',
+          timestamp: new Date(Date.now() - 1000 * 60 * 50).toISOString(),
+          clientId: 'CL1003',
+          clientName: 'Rathore E-Mitra Kendra',
+          callerUser: 'amit',
+          callOutcome: 'Connected',
+          direction: 'Incoming',
+          durationSec: 240,
+          notes: 'Retailer called back for AEPS settlement query.'
+        },
+        {
+          callId: 'CAL1004',
+          timestamp: new Date(Date.now() - 86400000 * 1 - 1000 * 60 * 40).toISOString(),
+          clientId: 'CL1004',
+          clientName: 'Balaji Multi Services',
+          callerUser: 'pooja',
+          callOutcome: 'RNR',
+          direction: 'Outgoing',
+          durationSec: 0,
+          notes: 'No answer on first attempt.'
+        },
+        {
+          callId: 'CAL1005',
+          timestamp: new Date(Date.now() - 86400000 * 1 - 1000 * 60 * 18).toISOString(),
+          clientId: 'CL1004',
+          clientName: 'Balaji Multi Services',
+          callerUser: 'pooja',
+          callOutcome: 'Connected',
+          direction: 'Outgoing',
+          durationSec: 160,
+          notes: 'Follow-up connected after 22 mins.'
+        },
+        {
+          callId: 'CAL1006',
+          timestamp: new Date(Date.now() - 86400000 * 3 - 1000 * 60 * 30).toISOString(),
+          clientId: 'CL1006',
+          clientName: 'Gupta Online Center',
+          callerUser: 'amit',
+          callOutcome: 'Connected',
+          direction: 'Outgoing',
+          durationSec: 145,
+          notes: 'Reactivated recharge service.'
+        },
+        {
+          callId: 'CAL1007',
+          timestamp: new Date(Date.now() - 86400000 * 10 - 1000 * 60 * 45).toISOString(),
+          clientId: 'CL1008',
+          clientName: 'Shree Ram Cyber Cafe',
+          callerUser: 'rahul',
+          callOutcome: 'Connected',
+          direction: 'Incoming',
+          durationSec: 210,
+          notes: 'Distributor escalation resolved.'
         }
       ]
     };
@@ -613,8 +675,18 @@ const Api = {
         const logs = (db.calls || []).filter(c => {
           if (params.all) return true;
           const callD = String(c.timestamp || c.date || '').substring(0, 10);
+          if (params.fromDate || params.toDate) {
+            if (params.fromDate && callD < params.fromDate) return false;
+            if (params.toDate && callD > params.toDate) return false;
+            return true;
+          }
           return callD === (params.date || todayStr);
-        }).reverse();
+        }).map(c => ({
+          ...c,
+          date: String(c.timestamp || c.date || '').substring(0, 10),
+          direction: c.direction || 'Outgoing',
+          durationSec: Number(c.durationSec) || 0
+        })).reverse();
         return { calls: logs, total: logs.length };
       }
 
@@ -663,10 +735,24 @@ const Api = {
 
       case 'getReports': {
         const callerStats = {};
-        db.calls.forEach(c => {
+        const filteredCalls = (db.calls || []).filter(c => {
+          const callD = String(c.timestamp || c.date || '').substring(0, 10);
+          if (params.fromDate && callD < params.fromDate) return false;
+          if (params.toDate && callD > params.toDate) return false;
+          return true;
+        }).map(c => ({
+          ...c,
+          date: String(c.timestamp || c.date || '').substring(0, 10),
+          direction: c.direction || 'Outgoing',
+          durationSec: Number(c.durationSec) || 0
+        }));
+
+        filteredCalls.forEach(c => {
           const u = c.callerUser || 'pooja';
-          if (!callerStats[u]) callerStats[u] = { user: u, totalCalls: 0, connected: 0, busy: 0, rnr: 0, notInterested: 0 };
+          if (!callerStats[u]) callerStats[u] = { user: u, totalCalls: 0, connected: 0, busy: 0, rnr: 0, notInterested: 0, incoming: 0, outgoing: 0 };
           callerStats[u].totalCalls++;
+          if (c.direction === 'Incoming') callerStats[u].incoming++;
+          else callerStats[u].outgoing++;
           const out = (c.callOutcome || '').toLowerCase();
           if (out.includes('connect')) callerStats[u].connected++;
           else if (out.includes('busy')) callerStats[u].busy++;
@@ -676,6 +762,8 @@ const Api = {
 
         return {
           callers: Object.values(callerStats),
+          calls: filteredCalls,
+          dailyCallTarget: db.config?.dailyCallTarget || 30,
           matrix: db.clients
         };
       }
