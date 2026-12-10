@@ -353,7 +353,141 @@ const Reports = {
     // Render Day/Week/Month Breakdown Table
     this.renderBreakdownTable(filtered);
 
+    // Render Detailed Runo + CRM Call Logs & Recordings Table
+    this.renderCallLogsTable(filtered);
+
     if (window.lucide) lucide.createIcons();
+  },
+
+  async syncRunoCalls() {
+    const icon = document.getElementById('icon-sync-runo-reports');
+    if (icon) icon.classList.add('animate-spin');
+
+    try {
+      const params = {};
+      if (this.customFromDate && this.customToDate) {
+        params.fromDate = this.customFromDate;
+        params.toDate = this.customToDate;
+      } else {
+        params.days = 3;
+      }
+      const res = await Api.get('syncRunoData', params, { bypassCache: true });
+      if (res && res.success) {
+        if (window.Api && typeof Api.clearCache === 'function') Api.clearCache('getReports');
+        if (window.Swal) {
+          Swal.fire({
+            icon: 'success',
+            title: 'Runo Sync Complete',
+            text: res.message || `Synced ${res.added || 0} new interactions from Runo.`,
+            timer: 2000,
+            showConfirmButton: false
+          });
+        }
+        await this.load();
+      } else {
+        Swal.fire('Runo Sync Notice', res?.message || 'Could not sync Runo interactions.', 'warning');
+      }
+    } catch (err) {
+      Swal.fire('Runo Sync Error', err.message || 'Network error while syncing Runo.', 'error');
+    } finally {
+      if (icon) icon.classList.remove('animate-spin');
+    }
+  },
+
+  async fetchRunoRecording(callId) {
+    if (!callId) return;
+    Swal.fire({
+      title: 'Fetching Recording...',
+      text: 'Connecting to Runo Call Detail API',
+      allowOutsideClick: false,
+      didOpen: () => Swal.showLoading()
+    });
+
+    try {
+      const res = await Api.get('getRunoCallDetail', { callId }, { bypassCache: true });
+      if (res && res.recordingUrl) {
+        // Update local cache
+        const target = this.allCalls.find(c => String(c.callId) === String(callId));
+        if (target) {
+          target.recordingUrl = res.recordingUrl;
+          if (res.durationSec) target.durationSec = res.durationSec;
+        }
+        this.renderCallLogsTable(this.getFilteredCalls());
+
+        Swal.fire({
+          title: 'Call Recording',
+          html: `
+            <div class="space-y-3 text-xs text-left">
+              <p class="text-slate-300"><strong>Call ID:</strong> <span class="font-mono">${callId}</span></p>
+              ${res.durationSec ? `<p class="text-slate-300"><strong>Duration:</strong> ${this.formatDuration(res.durationSec)}</p>` : ''}
+              <audio controls autoplay class="w-full" src="${res.recordingUrl}"></audio>
+              <a href="${res.recordingUrl}" target="_blank" class="inline-block text-brand-400 underline font-semibold">Open / Download Recording</a>
+            </div>
+          `,
+          showConfirmButton: true,
+          confirmButtonText: 'Close'
+        });
+      } else {
+        Swal.fire('No Recording', res?.message || 'Recording URL not available for this Call ID in Runo.', 'info');
+      }
+    } catch (err) {
+      Swal.fire('Error', err.message || 'Failed to fetch recording from Runo.', 'error');
+    }
+  },
+
+  renderCallLogsTable(callsList) {
+    const tbody = document.getElementById('reports-call-logs-tbody');
+    const badge = document.getElementById('reports-logs-count-badge');
+    if (!tbody) return;
+
+    const sorted = [...(callsList || [])].sort((a, b) => (b.tsMs || 0) - (a.tsMs || 0)).slice(0, 150);
+    if (badge) badge.textContent = `${callsList.length} calls`;
+
+    if (sorted.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-6 text-slate-500">No calls found. Click "Sync Runo Calls" to pull interactions from Runo.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = sorted.map(c => {
+      const isIn = c.direction === 'Incoming';
+      const dirBadge = isIn
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">Incoming</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-400 border border-sky-500/30">Outgoing</span>`;
+
+      const timeStr = c.timestamp
+        ? new Date(c.timestamp).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+        : (c.date || '-');
+
+      const recBtn = c.recordingUrl
+        ? `<a href="${c.recordingUrl}" target="_blank" class="px-2 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-lg text-[10px] font-bold inline-flex items-center gap-1"><i data-lucide="play" class="w-3 h-3"></i>Play</a>`
+        : (c.source === 'Runo' && c.callId
+          ? `<button type="button" onclick="Reports.fetchRunoRecording('${String(c.callId).replace(/'/g, "\\'")}')" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"><i data-lucide="headphones" class="w-3 h-3"></i>Fetch</button>`
+          : `<span class="text-slate-600 text-[10px]">--</span>`);
+
+      const prioTag = c.priority ? `<span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/15 text-amber-400">${c.priority}</span>` : '';
+      const followupLine = c.nextFollowup ? `<div class="text-[10px] text-amber-400 mt-0.5">Followup: ${String(c.nextFollowup).substring(0, 16).replace('T', ' ')}</div>` : '';
+
+      return `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-2.5 px-3 font-mono text-[11px] text-slate-300 whitespace-nowrap">${timeStr}</td>
+          <td class="py-2.5 px-3 font-bold text-brand-400 capitalize whitespace-nowrap">${c.callerUser || '-'}</td>
+          <td class="py-2.5 px-3">
+            <div class="font-bold text-white">${c.clientName || 'Customer'}</div>
+            <div class="text-[10px] text-slate-400 font-mono">${c.phone || c.clientId || '-'}</div>
+          </td>
+          <td class="py-2.5 px-3 text-center">${dirBadge}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-200">${this.formatDuration(c.durationSec)}</td>
+          <td class="py-2.5 px-3 whitespace-nowrap">
+            <span class="font-semibold text-emerald-400">${c.callOutcome || '-'}</span>${prioTag}
+          </td>
+          <td class="py-2.5 px-3 max-w-[220px]">
+            <div class="truncate text-slate-300" title="${String(c.notes || '').replace(/"/g, '&quot;')}">${c.notes || '-'}</div>
+            ${followupLine}
+          </td>
+          <td class="py-2.5 px-3 text-center whitespace-nowrap">${recBtn}</td>
+        </tr>
+      `;
+    }).join('');
   },
 
   renderCallerProductivity(callers) {

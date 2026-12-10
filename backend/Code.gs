@@ -33,6 +33,7 @@ const CONFIG = {
     return getYesterdayDateFormatted("dd-MM-yyyy");
   },
     DEFAULT_RISL_STATE: "RAJASTHAN", // RISL services ke liye default state
+  DEFAULT_RUNO_API_KEY: "c2tpcnczMGtvdTVxM2Vz",
   SERVICE_TYPES: [
     "ZAPAEPS",
     "ZAPUPI",
@@ -57,6 +58,7 @@ const TABS = {
   USERS: "Users",
   CONFIG: "Admin_Config",
   SYNC_LOGS: "API_Sync_Logs",
+  RUNO_CALLS: "Runo Interactions",
 };
 
 /**
@@ -1249,6 +1251,14 @@ function doGet(e) {
         );
         break;
 
+      case "syncRunoData":
+        responseData = syncRunoDataHandler(params);
+        break;
+
+      case "getRunoCallDetail":
+        responseData = getRunoCallDetailHandler(params);
+        break;
+
       default:
         responseData = { error: "Unknown action: " + action };
         break;
@@ -1314,6 +1324,14 @@ function doPost(e) {
           payload.fromDate,
           payload.toDate,
         );
+        break;
+
+      case "syncRunoData":
+        responseData = syncRunoDataHandler(payload);
+        break;
+
+      case "getRunoCallDetail":
+        responseData = getRunoCallDetailHandler(payload);
         break;
 
       case "initDb":
@@ -2570,6 +2588,42 @@ function getCallingLogsHandler(params) {
     });
   }
 
+  // Also merge Runo Interactions if present
+  const runoSheet = ss.getSheetByName(TABS.RUNO_CALLS);
+  if (runoSheet && runoSheet.getLastRow() > 1) {
+    const rData = runoSheet.getDataRange().getValues();
+    for (let i = 1; i < rData.length; i++) {
+      const row = rData[i];
+      const dateStr = normalizeDateString(String(row[1] || ""));
+      if (!params.all) {
+        if (fromDate || toDate) {
+          if (fromDate && (!dateStr || dateStr < fromDate)) continue;
+          if (toDate && (!dateStr || dateStr > toDate)) continue;
+        } else if (dateStr !== targetDate) {
+          continue;
+        }
+      }
+      const tsRaw = row[2];
+      const dirRaw = String(row[6] || "Outgoing").trim().toLowerCase();
+      logs.push({
+        callId: String(row[0] || ""),
+        timestamp: tsRaw instanceof Date ? tsRaw.toISOString() : String(tsRaw || ""),
+        date: dateStr,
+        clientId: String(row[5] || row[0] || ""),
+        clientName: String(row[4] || "Customer"),
+        phone: String(row[5] || ""),
+        callerUser: String(row[3] || "Runo Agent"),
+        callOutcome: String(row[8] || "Connected"),
+        recordingUrl: String(row[14] || ""),
+        nextFollowup: String(row[13] || ""),
+        notes: String(row[12] || ""),
+        direction: dirRaw.includes("in") ? "Incoming" : "Outgoing",
+        durationSec: Number(row[7]) || 0,
+        source: "Runo",
+      });
+    }
+  }
+
   return {
     calls: logs.reverse(),
     total: logs.length,
@@ -2706,6 +2760,7 @@ function getAdminConfigHandler() {
   config.callingTargetMode = (targetModeRaw === "yes" || targetModeRaw === "target_based") ? "yes" : "no";
   config.maxFollowupLimit = Number(config["Max_Followup_Limit"]) || 5;
   config.dailyCallTarget = Number(config["Daily_Call_Target"]) || 30;
+  config.runoApiKey = String(config["Runo_API_Key"] || CONFIG.DEFAULT_RUNO_API_KEY);
   config.services = config["Services_List"] || CONFIG.SERVICE_TYPES;
 
   let users = [];
@@ -2751,6 +2806,8 @@ function saveAdminConfigHandler(payload) {
     settings["Max_Followup_Limit"] = settings.maxFollowupLimit;
   if (settings.dailyCallTarget !== undefined)
     settings["Daily_Call_Target"] = settings.dailyCallTarget;
+  if (settings.runoApiKey !== undefined)
+    settings["Runo_API_Key"] = settings.runoApiKey;
   if (settings.yearlyMinSalesCondition !== undefined)
     settings["Yearly_Min_Sales_Condition"] = settings.yearlyMinSalesCondition;
   if (settings.services !== undefined)
@@ -2891,6 +2948,35 @@ function getReportsHandler(params) {
 
   let callerStats = {};
   let callLogs = [];
+  const addCallToStats = (entry) => {
+    const user = entry.callerUser || "Staff";
+    if (!callerStats[user]) {
+      callerStats[user] = {
+        user: user,
+        totalCalls: 0,
+        connected: 0,
+        busy: 0,
+        rnr: 0,
+        notInterested: 0,
+        incoming: 0,
+        outgoing: 0,
+        totalDurationSec: 0,
+      };
+    }
+    callerStats[user].totalCalls++;
+    if (entry.direction === "Incoming") callerStats[user].incoming++;
+    else callerStats[user].outgoing++;
+    callerStats[user].totalDurationSec += Number(entry.durationSec) || 0;
+
+    const outcome = String(entry.callOutcome || "").toLowerCase();
+    if (outcome.includes("connect") || outcome.includes("answered")) callerStats[user].connected++;
+    else if (outcome.includes("busy") || outcome.includes("callback")) callerStats[user].busy++;
+    else if (outcome.includes("not")) callerStats[user].notInterested++;
+    else callerStats[user].rnr++;
+
+    callLogs.push(entry);
+  };
+
   if (callsSheet) {
     const calls = callsSheet.getDataRange().getValues();
     for (let i = 1; i < calls.length; i++) {
@@ -2904,33 +2990,11 @@ function getReportsHandler(params) {
 
       const user = String(row[4] || "pooja");
       const outcomeStr = String(row[5] || "");
-      const outcome = outcomeStr.toLowerCase();
       const dirRaw = String(row[11] || "").trim().toLowerCase();
       const direction = dirRaw === "incoming" || dirRaw === "inbound" ? "Incoming" : "Outgoing";
       const durationSec = Number(row[12]) || 0;
 
-      if (!callerStats[user]) {
-        callerStats[user] = {
-          user: user,
-          totalCalls: 0,
-          connected: 0,
-          busy: 0,
-          rnr: 0,
-          notInterested: 0,
-          incoming: 0,
-          outgoing: 0,
-        };
-      }
-      callerStats[user].totalCalls++;
-      if (direction === "Incoming") callerStats[user].incoming++;
-      else callerStats[user].outgoing++;
-
-      if (outcome.includes("connect")) callerStats[user].connected++;
-      else if (outcome.includes("busy")) callerStats[user].busy++;
-      else if (outcome.includes("not")) callerStats[user].notInterested++;
-      else callerStats[user].rnr++;
-
-      callLogs.push({
+      addCallToStats({
         callId: String(row[0] || ""),
         timestamp: ts instanceof Date ? ts.toISOString() : String(ts || ""),
         date: dateStr,
@@ -2938,10 +3002,49 @@ function getReportsHandler(params) {
         clientName: String(row[3] || ""),
         callerUser: user,
         callOutcome: outcomeStr,
+        recordingUrl: String(row[7] || ""),
         nextFollowup: String(row[8] || ""),
         notes: String(row[10] || ""),
         direction: direction,
         durationSec: durationSec,
+        source: "CRM",
+      });
+    }
+  }
+
+  // Merge Runo Interactions sheet if present
+  const runoSheet = ss.getSheetByName(TABS.RUNO_CALLS);
+  if (runoSheet && runoSheet.getLastRow() > 1) {
+    const rData = runoSheet.getDataRange().getValues();
+    for (let i = 1; i < rData.length; i++) {
+      const row = rData[i];
+      const dateStr = normalizeDateString(String(row[1] || ""));
+      if (fromDate && (!dateStr || dateStr < fromDate)) continue;
+      if (toDate && (!dateStr || dateStr > toDate)) continue;
+
+      const tsRaw = row[2];
+      const dirRaw = String(row[6] || "Outgoing").trim().toLowerCase();
+      const direction = dirRaw.includes("in") ? "Incoming" : "Outgoing";
+
+      addCallToStats({
+        callId: String(row[0] || ""),
+        timestamp: tsRaw instanceof Date ? tsRaw.toISOString() : String(tsRaw || ""),
+        date: dateStr,
+        clientId: String(row[5] || row[0] || ""),
+        clientName: String(row[4] || "Customer"),
+        phone: String(row[5] || ""),
+        callerUser: String(row[3] || "Runo Agent"),
+        callOutcome: String(row[8] || "Connected"),
+        priority: String(row[9] || ""),
+        company: String(row[10] || ""),
+        cityState: String(row[11] || ""),
+        notes: String(row[12] || ""),
+        nextFollowup: String(row[13] || ""),
+        recordingUrl: String(row[14] || ""),
+        locationUrl: String(row[15] || ""),
+        direction: direction,
+        durationSec: Number(row[7]) || 0,
+        source: "Runo",
       });
     }
   }
@@ -3194,8 +3297,270 @@ function dailyMorningSync() {
   const fromStr = Utilities.formatDate(past30, "Asia/Kolkata", "dd-MM-yyyy");
   const toStr = Utilities.formatDate(now, "Asia/Kolkata", "dd-MM-yyyy");
   updateAllServicesInMasterSheet(fromStr, toStr);
+  try {
+    syncRunoDataHandler({ days: 2 });
+  } catch (e) {
+    Logger.log("Runo morning sync warning: " + e.message);
+  }
 }
 
 function dailyNightlySync() {
   dailyMorningSync();
+}
+
+/**
+ * ============================================================================
+ * 10. RUNO CALL CRM API INTEGRATION
+ * ============================================================================
+ */
+function getRunoApiKey_(ss, overrideKey) {
+  if (overrideKey) return String(overrideKey).trim();
+  const configSheet = ss.getSheetByName(TABS.CONFIG);
+  if (configSheet) {
+    const cData = configSheet.getDataRange().getValues();
+    for (let i = 1; i < cData.length; i++) {
+      if (cData[i][0] === "Runo_API_Key" && cData[i][1]) {
+        return String(cData[i][1]).trim();
+      }
+    }
+  }
+  return CONFIG.DEFAULT_RUNO_API_KEY;
+}
+
+function ensureRunoSheet_(ss) {
+  const sheet = getOrCreateSheet(ss, TABS.RUNO_CALLS);
+  if (sheet.getLastRow() === 0) {
+    const headers = [
+      "Interaction_ID",
+      "Date",
+      "Timestamp",
+      "Caller_User",
+      "Customer_Name",
+      "Phone",
+      "Direction",
+      "Duration_Sec",
+      "Call_Status",
+      "Priority",
+      "Company_Name",
+      "City_State",
+      "Notes",
+      "Followup_On",
+      "Recording_URL",
+      "Location_URL",
+      "Custom_Fields_JSON",
+    ];
+    sheet.appendRow(headers);
+    sheet
+      .getRange(1, 1, 1, headers.length)
+      .setFontWeight("bold")
+      .setBackground("#0f172a")
+      .setFontColor("#ffffff");
+  }
+  return sheet;
+}
+
+function syncRunoDataHandler(params) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const apiKey = getRunoApiKey_(ss, params && params.apiKey);
+  if (!apiKey) {
+    return { success: false, message: "Runo API Key is missing." };
+  }
+
+  const sheet = ensureRunoSheet_(ss);
+  const existingData = sheet.getDataRange().getValues();
+  const existingIds = {};
+  for (let i = 1; i < existingData.length; i++) {
+    if (existingData[i][0]) existingIds[String(existingData[i][0])] = true;
+  }
+
+  // Build list of dates to sync (Runo expects YYYY-M-D without leading zeros)
+  const datesToSync = [];
+  const now = new Date();
+  if (params && params.fromDate && params.toDate) {
+    const fIso = normalizeDateString(params.fromDate);
+    const tIso = normalizeDateString(params.toDate);
+    let cur = new Date(fIso + "T00:00:00");
+    const end = new Date(tIso + "T00:00:00");
+    let guard = 0;
+    while (cur <= end && guard < 15) {
+      datesToSync.push(new Date(cur));
+      cur.setDate(cur.getDate() + 1);
+      guard++;
+    }
+  } else {
+    const numDays = Math.min(7, Number((params && params.days) || 2));
+    for (let d = 0; d < numDays; d++) {
+      const dt = new Date(now);
+      dt.setDate(now.getDate() - d);
+      datesToSync.push(dt);
+    }
+  }
+
+  let fetchedCount = 0;
+  let addedRows = [];
+
+  for (let dIdx = 0; dIdx < datesToSync.length; dIdx++) {
+    const dt = datesToSync[dIdx];
+    const runoDateParam = `${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`;
+    const isoDateStr = fastFormatDate(dt);
+    let currentPage = 1;
+    let totalPages = 1;
+
+    while (currentPage <= totalPages) {
+      const url = `https://api.runo.in/v1/crm/interactions?date=${runoDateParam}&pageNo=${currentPage}`;
+      try {
+        const resp = UrlFetchApp.fetch(url, {
+          method: "get",
+          contentType: "application/json",
+          headers: { "Auth-Key": apiKey },
+          muteHttpExceptions: true,
+        });
+        const json = JSON.parse(resp.getContentText() || "{}");
+        if (json.statusCode !== 0 && json.statusCode !== "0" && !json.data) {
+          break;
+        }
+        const meta = json.data && json.data.metadata ? json.data.metadata : [];
+        const total = meta.length > 0 ? Number(meta[0].total || 0) : 0;
+        totalPages = Math.max(1, Math.ceil(total / 100));
+        const list = (json.data && json.data.data) || [];
+        if (list.length === 0) break;
+
+        fetchedCount += list.length;
+
+        list.forEach((item) => {
+          const callId = String(
+            item.callId || item._id || item.id || (item.createdAt ? `RUNO_${item.createdAt}_${item.customer?.phoneNumber || ""}` : "")
+          );
+          if (!callId || existingIds[callId]) return;
+          existingIds[callId] = true;
+
+          const createdMs = item.createdAt ? Number(item.createdAt) * 1000 : dt.getTime();
+          const tsIso = new Date(createdMs).toISOString();
+          const cust = item.customer || {};
+          const addr = (cust.company && cust.company.address) || {};
+          const cityState = [addr.city, addr.state].filter(Boolean).join(", ") || "India";
+          const assignedTo = (item.assigned && item.assigned.to) ? String(item.assigned.to) : "Runo Agent";
+
+          const prioNum = Number(item.priority);
+          const priority = prioNum === 3 ? "High" : prioNum === 2 ? "Medium" : prioNum === 1 ? "Low" : "Normal";
+
+          const loc = item.location || {};
+          const locUrl = loc.lat ? `https://google.com/maps?q=${loc.lat},${loc.long || loc.lng || ""}` : "";
+
+          // Extract direction, duration, status, and followup from Runo interaction or userFields
+          const rawDir = String(item.callType || item.direction || item.type || "Outgoing").toLowerCase();
+          const direction = rawDir.includes("in") ? "Incoming" : "Outgoing";
+          const durationSec = Number(item.duration || item.callDuration || 0);
+          const status = String(item.status || item.callStatus || item.disposition || (durationSec > 0 ? "Connected" : "Logged"));
+          const recUrl = String(item.recordingUrl || item.recording || "");
+
+          let followupStr = "";
+          const customObj = {};
+          if (Array.isArray(item.userFields)) {
+            item.userFields.forEach((uf) => {
+              if (!uf || !uf.name) return;
+              let val = uf.value;
+              if (uf.name.toLowerCase().includes("followup") && val && !isNaN(Number(val))) {
+                val = new Date(Number(val) * 1000).toISOString();
+                followupStr = val;
+              }
+              customObj[uf.name] = val;
+            });
+          }
+
+          addedRows.push([
+            callId,
+            isoDateStr,
+            tsIso,
+            assignedTo,
+            String(cust.name || "Customer"),
+            String(cust.phoneNumber || ""),
+            direction,
+            durationSec,
+            status,
+            priority,
+            String((cust.company && cust.company.name) || ""),
+            cityState,
+            String(item.notes || ""),
+            followupStr,
+            recUrl,
+            locUrl,
+            JSON.stringify(customObj),
+          ]);
+        });
+
+        currentPage++;
+      } catch (err) {
+        Logger.log("Runo fetch error: " + err.message);
+        break;
+      }
+    }
+  }
+
+  if (addedRows.length > 0) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    sheet
+      .getRange(sheet.getLastRow() + 1, 1, addedRows.length, addedRows[0].length)
+      .setValues(addedRows);
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
+
+  return {
+    success: true,
+    fetched: fetchedCount,
+    added: addedRows.length,
+    message: `Synced ${addedRows.length} new Runo call records (${fetchedCount} scanned).`,
+  };
+}
+
+function getRunoCallDetailHandler(params) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const apiKey = getRunoApiKey_(ss, params && params.apiKey);
+  const callId = params && params.callId ? String(params.callId).trim() : "";
+  if (!callId) return { success: false, message: "Call ID is required." };
+
+  const url = `https://api-call-crm.runo.in/customer/interaction/call/detail/${encodeURIComponent(callId)}`;
+  try {
+    const resp = UrlFetchApp.fetch(url, {
+      method: "get",
+      contentType: "application/json",
+      headers: { "Auth-Key": apiKey },
+      muteHttpExceptions: true,
+    });
+    const json = JSON.parse(resp.getContentText() || "{}");
+    const d = json.data || {};
+    const recordingUrl = d.recordingUrl || d.recording || "";
+    const duration = Number(d.duration || d.callDuration || 0);
+    const direction = String(d.callType || d.direction || "Outgoing");
+    const status = String(d.status || d.callStatus || "");
+
+    // Update Runo Interactions sheet row with recording URL & duration if found
+    if (recordingUrl || duration > 0) {
+      const runoSheet = ss.getSheetByName(TABS.RUNO_CALLS);
+      if (runoSheet && runoSheet.getLastRow() > 1) {
+        const rows = runoSheet.getDataRange().getValues();
+        for (let i = 1; i < rows.length; i++) {
+          if (String(rows[i][0]) === callId) {
+            if (duration > 0) runoSheet.getRange(i + 1, 8).setValue(duration);
+            if (recordingUrl) runoSheet.getRange(i + 1, 15).setValue(recordingUrl);
+            break;
+          }
+        }
+      }
+    }
+
+    return {
+      success: true,
+      callId: callId,
+      recordingUrl: recordingUrl,
+      durationSec: duration,
+      direction: direction,
+      status: status,
+      raw: d,
+    };
+  } catch (err) {
+    return { success: false, message: "Runo Detail API Error: " + err.message };
+  }
 }

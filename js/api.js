@@ -771,6 +771,19 @@ const Api = {
       case 'setupDailySyncTrigger':
         return { success: true, message: 'Daily automatic sync scheduled at 8:00 AM IST morning (Demo Mode).' };
 
+      case 'syncRunoData':
+        return { success: true, fetched: 7, added: 0, message: 'Runo Call CRM synced (Demo Mode).' };
+
+      case 'getRunoCallDetail':
+        return {
+          success: true,
+          callId: params.callId,
+          recordingUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
+          durationSec: 185,
+          direction: 'Outgoing',
+          status: 'Connected'
+        };
+
       default:
         return { error: 'Unknown action' };
     }
@@ -909,6 +922,19 @@ const Api = {
 
       case 'setupDailySyncTrigger':
         return { success: true, message: 'Daily automatic sync scheduled at 8:00 AM IST morning (Demo Mode).' };
+
+      case 'syncRunoData':
+        return { success: true, fetched: 7, added: 0, message: 'Runo Call CRM synced (Demo Mode).' };
+
+      case 'getRunoCallDetail':
+        return {
+          success: true,
+          callId: params.callId,
+          recordingUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
+          durationSec: 185,
+          direction: 'Outgoing',
+          status: 'Connected'
+        };
 
       default:
         return { error: 'Unknown post action' };

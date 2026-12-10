@@ -50,6 +50,10 @@ const Admin = {
 
       // Sub-tab 4: Connection
       document.getElementById('admin-api-url-input').value = Config.getApiUrl();
+      const runoInput = document.getElementById('admin-runo-api-key');
+      if (runoInput) {
+        runoInput.value = this.configState.runoApiKey || 'c2tpcnczMGtvdTVxM2Vz';
+      }
 
     } catch (err) {
       console.error('Failed to load admin config:', err);
@@ -660,6 +664,20 @@ const Admin = {
       }
     } else {
       Swal.fire('Error', res.message || 'Failed to save system rules.', 'error');
+    }
+  },
+
+  async saveRunoApiKey() {
+    const key = document.getElementById('admin-runo-api-key')?.value.trim();
+    if (!key) {
+      Swal.fire('Missing Key', 'Please enter a valid Runo Auth-Key.', 'warning');
+      return;
+    }
+    const res = await Api.post('saveAdminConfig', { runoApiKey: key });
+    if (res.success) {
+      Swal.fire('Saved', 'Runo Call CRM API Key saved!', 'success');
+    } else {
+      Swal.fire('Error', res.message || 'Failed to save Runo API Key.', 'error');
     }
   }
 };
