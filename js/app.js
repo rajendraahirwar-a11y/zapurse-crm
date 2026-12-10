@@ -215,27 +215,27 @@ const App = {
       const isActive = (s === current);
       return `
         <div onclick="Services.openService('${s}'); App.closeServicesPicker(); App.updateMobileBottomNav('services');"
-          class="service-picker-card p-3.5 rounded-2xl cursor-pointer transition-all border ${
+          class="service-picker-card ${isActive ? 'service-picker-card-active' : ''} p-3.5 rounded-2xl cursor-pointer transition-all border ${
             isActive 
-              ? 'bg-brand-500/15 border-brand-500/50 shadow-md ring-1 ring-brand-500/30' 
+              ? 'bg-emerald-500/15 border-emerald-500/50 shadow-md ring-1 ring-emerald-500/30' 
               : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/60 hover:border-slate-600'
           } group flex items-start gap-3">
           <div class="w-10 h-10 rounded-xl ${
-            isActive ? 'bg-brand-500 text-white' : 'bg-slate-900 border border-slate-700/60 text-brand-400 group-hover:text-brand-300'
+            isActive ? 'service-picker-icon-active bg-emerald-600 text-white shadow-sm' : 'service-picker-icon-idle bg-slate-900 border border-slate-700/60 text-sky-400 group-hover:text-sky-300'
           } flex items-center justify-center shrink-0">
             <i data-lucide="${meta.icon}" class="w-5 h-5"></i>
           </div>
           <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between gap-1">
+            <div class="flex items-center justify-between gap-1.5">
               <h4 class="text-xs font-bold text-white group-hover:text-brand-300 transition truncate">${meta.title}</h4>
-              <span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full ${
-                isActive ? 'bg-brand-400/20 text-brand-300 border border-brand-400/30' : 'bg-slate-700/60 text-slate-300'
+              <span class="service-picker-badge ${isActive ? 'service-picker-badge-active' : 'service-picker-badge-idle'} text-[9px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
+                isActive ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-700/70 text-slate-300 border border-slate-600/50'
               }">${meta.badge}</span>
             </div>
-            <p class="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-snug">${meta.desc}</p>
+            <p class="text-[11px] text-slate-400 line-clamp-2 mt-1 leading-snug">${meta.desc}</p>
           </div>
           <div class="shrink-0 self-center">
-            <i data-lucide="chevron-right" class="w-4 h-4 ${isActive ? 'text-brand-400' : 'text-slate-500 group-hover:text-slate-300'}"></i>
+            <i data-lucide="chevron-right" class="w-4 h-4 ${isActive ? 'text-emerald-400' : 'text-slate-500 group-hover:text-slate-300'}"></i>
           </div>
         </div>
       `;

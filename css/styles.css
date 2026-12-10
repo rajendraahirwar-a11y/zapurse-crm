@@ -1030,7 +1030,8 @@ html.light #services-picker-sheet .border-slate-800 {
   border-color: #e2e8f0 !important;
 }
 
-html.light #services-picker-sheet .text-white {
+html.light #services-picker-sheet h3.text-white,
+html.light #services-picker-sheet .service-picker-card h4 {
   color: #0f172a !important;
 }
 
@@ -1038,24 +1039,55 @@ html.light #services-picker-sheet .text-slate-400 {
   color: #64748b !important;
 }
 
+/* Close button in Light Mode */
+html.light #services-picker-sheet button[onclick*="closeServicesPicker"] {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+html.light #services-picker-sheet button[onclick*="closeServicesPicker"]:hover {
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
 html.light .service-picker-card {
-  background-color: #f8fafc !important;
+  background-color: #ffffff !important;
   border-color: #e2e8f0 !important;
 }
 
 html.light .service-picker-card:hover {
-  background-color: #f1f5f9 !important;
+  background-color: #f8fafc !important;
   border-color: #cbd5e1 !important;
 }
 
-html.light .service-picker-card.bg-brand-500\/15 {
+html.light .service-picker-card.service-picker-card-active {
   background-color: #f0fdf4 !important;
-  border-color: #86efac !important;
-  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15) !important;
+  border-color: #34d399 !important;
+  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.14) !important;
 }
 
-html.light .service-picker-card h4 {
-  color: #0f172a !important;
+html.light .service-picker-icon-active {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+}
+
+html.light .service-picker-icon-idle {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #0284c7 !important;
+}
+
+html.light .service-picker-badge-active {
+  background-color: #dcfce7 !important;
+  color: #047857 !important;
+  border-color: #86efac !important;
+}
+
+html.light .service-picker-badge-idle {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+  border-color: #e2e8f0 !important;
 }
 
 html.light .service-picker-card p {
