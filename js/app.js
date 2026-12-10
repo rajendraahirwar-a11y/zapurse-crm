@@ -91,9 +91,10 @@ const App = {
     container.innerHTML = services.map(s => {
       const meta = (window.Config && Config.SERVICE_META && Config.SERVICE_META[s]);
       const title = meta ? meta.title : s;
+      const isActiveSvc = (this.currentView === 'services' && window.Services && Services.currentService === s);
       return `
-      <a href="#service-${encodeURIComponent(s)}" onclick="Services.openService('${s}')"
-        class="nav-link flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 transition group">
+      <a href="#service-${encodeURIComponent(s)}" id="nav-service-${s}" data-service="${s}" onclick="Services.openService('${s}')"
+        class="nav-link ${isActiveSvc ? 'active' : ''} flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 transition group">
         <span class="flex items-center gap-2">
           <span class="w-1.5 h-1.5 rounded-full bg-brand-500 group-hover:scale-125 transition-transform"></span>
           <span>${title}</span>
@@ -244,7 +245,7 @@ const App = {
     if (window.lucide) lucide.createIcons();
   },
 
-  switchView(viewName) {
+  switchView(viewName, serviceName) {
     this.currentView = viewName;
 
     // View containers
@@ -260,16 +261,25 @@ const App = {
     // Update screen badge
     const badge = document.getElementById('current-screen-badge');
     if (badge) {
-      badge.textContent = viewName.charAt(0).toUpperCase() + viewName.slice(1);
+      badge.textContent = viewName === 'services' && serviceName
+        ? serviceName
+        : viewName.charAt(0).toUpperCase() + viewName.slice(1);
     }
 
     // Update Sidebar active link
     document.querySelectorAll('.nav-link').forEach(link => {
       link.classList.remove('active');
     });
-    const activeLink = document.getElementById(`nav-${viewName}`);
-    if (activeLink) {
-      activeLink.classList.add('active');
+    if (viewName === 'services') {
+      const svc = serviceName || (window.Services && Services.currentService) || '';
+      const svcLink = document.getElementById(`nav-service-${svc}`) ||
+        document.querySelector(`#dynamic-services-nav a[data-service="${svc}"]`);
+      if (svcLink) svcLink.classList.add('active');
+    } else {
+      const activeLink = document.getElementById(`nav-${viewName}`);
+      if (activeLink) {
+        activeLink.classList.add('active');
+      }
     }
 
     if (window.lucide) lucide.createIcons();

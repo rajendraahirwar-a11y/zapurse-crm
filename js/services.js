@@ -40,7 +40,7 @@ const Services = {
   async openService(serviceName) {
     this.currentService = serviceName;
     const targetClean = this.cleanSvc(serviceName);
-    App.switchView('services');
+    App.switchView('services', serviceName);
 
     // Update bottom nav active state & close mobile drawer if on mobile
     if (window.App) {
